@@ -1,0 +1,8 @@
+orders/
+tools/
+config/admin.json
+tests/
+__pycache__/
+*.pyc
+*.bat
+.git/

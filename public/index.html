@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>KeyForge — Custom Keychain</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
+  <link rel="stylesheet" href="./styles.css?v=20261230" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="12" r="4"></circle>
+            <path d="M12 12h9"></path>
+            <path d="M18 12v3"></path>
+          </svg>
+        </div>
+        <span class="brand-title">KeyForge</span>
+      </div>
+
+      <button id="ordersBtn" type="button" class="icon-btn">
+        <span>Orders</span>
+        <span id="ordersCount" class="badge-count" style="display:none;">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Live 3D Preview -->
+    <section class="preview-col" aria-label="3D Preview">
+      <div class="preview-card">
+        <div class="stage-wrap">
+          <canvas id="viewerCanvas" aria-label="Interactive 3D keychain preview"></canvas>
+          <span class="stage-chip" id="dimChip">— × — mm</span>
+          <span class="stage-hint">Drag to spin</span>
+          <span id="stageBusy" class="stage-busy">Updating…</span>
+        </div>
+
+        <div class="stage-controls">
+          <button type="button" data-cam="iso" class="cam-btn active">3D</button>
+          <button type="button" data-cam="front" class="cam-btn">Top</button>
+          <button type="button" data-cam="back" class="cam-btn">Back</button>
+          <button type="button" id="toggleXrayBtn" class="cam-btn nfc-toggle-btn" style="display:none;">Peek NFC</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Simple Vertical Steps -->
+    <div class="steps-col">
+      <!-- STEP 1: NAME & ICON -->
+      <section id="step-1" class="step-card">
+        <div class="step-head">
+          <span class="step-num">1</span>
+          <h2 class="step-title">Name &amp; Icon</h2>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="inputName">
+            <span>Name</span>
+            <span class="field-hint"><span id="nameLen">4</span>/14</span>
+          </label>
+          <input id="inputName" class="text-input" type="text" maxlength="14" value="MAYA" placeholder="Type a name" />
+        </div>
+
+        <label class="field" for="textSizeSlider">
+          <span class="field-label"><span>Text Size</span><span class="field-hint" id="textSizeVal">13.5 mm</span></span>
+          <input id="textSizeSlider" type="range" min="10" max="20" step="0.5" value="13.5" class="slider-input" />
+        </label>
+
+        <div class="field">
+          <span class="field-label">Font</span>
+          <div id="fontGrid" class="grid-3"></div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Icon <span class="field-hint" id="iconPriceHint">optional</span></span>
+          <div id="iconGrid" class="grid-4"></div>
+        </div>
+
+        <div id="iconPosField" class="field-group">
+          <div class="field">
+            <span class="field-label">Icon Side</span>
+            <div class="grid-2">
+              <button type="button" data-ipos="left" class="opt-btn active">Left of Name</button>
+              <button type="button" data-ipos="right" class="opt-btn">Right of Name</button>
+            </div>
+          </div>
+
+          <label class="field" for="iconSizeSlider">
+            <span class="field-label"><span>Icon Size</span><span class="field-hint" id="iconSizeVal">12.5 mm</span></span>
+            <input id="iconSizeSlider" type="range" min="6" max="20" step="0.5" value="12.5" class="slider-input" />
+          </label>
+
+          <label class="field" for="iconGapSlider">
+            <span class="field-label"><span>Icon Distance</span><span class="field-hint" id="iconGapVal">3.0 mm</span></span>
+            <input id="iconGapSlider" type="range" min="0" max="10" step="0.5" value="3.0" class="slider-input" />
+          </label>
+        </div>
+      </section>
+
+      <!-- STEP 2: SHAPE, HOLE & COLORS -->
+      <section id="step-2" class="step-card">
+        <div class="step-head">
+          <span class="step-num">2</span>
+          <h2 class="step-title">Shape, Hole &amp; Colors</h2>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Shape</span>
+          <div id="shapeGrid" class="grid-3"></div>
+        </div>
+
+        <label class="field" for="roundnessSlider">
+          <span class="field-label"><span>Roundness</span><span class="field-hint" id="roundnessVal">50%</span></span>
+          <input id="roundnessSlider" type="range" min="0" max="100" step="5" value="50" class="slider-input" />
+        </label>
+
+        <label class="field" for="baseHeightSlider">
+          <span class="field-label"><span>Base Height</span><span class="field-hint" id="baseHeightVal">3.6 mm</span></span>
+          <input id="baseHeightSlider" type="range" min="2.0" max="7.0" step="0.2" value="3.6" class="slider-input" />
+        </label>
+
+        <label class="field" for="raiseHeightSlider">
+          <span class="field-label"><span>Raised Height</span><span class="field-hint"><span id="raiseHeightVal">1.4 mm</span> · text, icon &amp; border</span></span>
+          <input id="raiseHeightSlider" type="range" min="0.6" max="3.0" step="0.2" value="1.4" class="slider-input" />
+        </label>
+
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">Outer Border</div>
+            <div class="field-hint" id="borderPriceHint">optional raised rim</div>
+          </div>
+          <label class="switch switch-primary" aria-label="Toggle raised outer border">
+            <input id="borderToggle" type="checkbox" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Keyring Hole</span>
+          <div id="holeGrid" class="grid-4">
+            <button type="button" data-hpos="left" class="opt-btn active">Left</button>
+            <button type="button" data-hpos="top-center" class="opt-btn">Top</button>
+            <button type="button" data-hpos="right" class="opt-btn">Right</button>
+            <button type="button" data-hpos="none" class="opt-btn">No Hole</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label"><span>Base Color</span><span class="field-hint" id="lblColorBase">Black</span></span>
+          <div id="swatchesBase" class="swatch-row"></div>
+        </div>
+
+        <div class="field">
+          <span class="field-label"><span>Text Color</span><span class="field-hint" id="lblColorText">White</span></span>
+          <div id="swatchesText" class="swatch-row"></div>
+        </div>
+
+        <div id="iconColorField" class="field">
+          <span class="field-label"><span>Icon Color</span><span class="field-hint" id="lblColorIcon">Yellow</span></span>
+          <div id="swatchesIcon" class="swatch-row"></div>
+        </div>
+
+        <div id="rimColorField" class="field hidden">
+          <span class="field-label"><span>Border Color</span><span class="field-hint" id="lblColorRim">Sky Blue</span></span>
+          <div id="swatchesRim" class="swatch-row"></div>
+        </div>
+      </section>
+
+      <!-- STEP 3: NFC TAG SLOT -->
+      <section id="step-3" class="step-card">
+        <div class="step-head-between">
+          <div class="step-head">
+            <span class="step-num nfc-num">3</span>
+            <div>
+              <h2 class="step-title">NFC Tag Slot</h2>
+              <p class="step-sub" id="nfcSub">Hidden pocket sealed mid-print</p>
+            </div>
+          </div>
+          <label class="switch" aria-label="Add NFC tag mid-print slot">
+            <input id="nfcToggle" type="checkbox" />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+
+        <div id="nfcPanel" class="nfc-panel hidden">
+          <label class="field">
+            <span class="field-label">Tag Size</span>
+            <select id="nfcPresetSelect" class="select-input"></select>
+          </label>
+
+          <label class="field">
+            <span class="field-label"><span>Link / Note for Tag</span><span class="field-hint">optional</span></span>
+            <input id="nfcDataNote" class="text-input" type="text" maxlength="160" placeholder="e.g. Instagram link or phone number" />
+          </label>
+
+          <div class="nfc-callout">
+            <span id="nfcPauseLine"><strong>Pause print at Z = 2.40 mm</strong> (Layer 12)</span>
+            <button id="peekNfcBtn" type="button" class="link-btn">Peek inside →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 4: ORDER REQUEST -->
+      <section id="step-4" class="step-card">
+        <div class="step-head">
+          <span class="step-num">4</span>
+          <h2 class="step-title">Request Order</h2>
+        </div>
+
+        <form id="orderForm" class="order-form">
+          <div class="field">
+            <label class="field-label" for="custName">Your Name *</label>
+            <input id="custName" class="text-input" type="text" required placeholder="e.g. Sarah Khan" />
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label" for="custPhone">Phone / WhatsApp *</label>
+              <input id="custPhone" class="text-input" type="tel" required placeholder="01700-000000" />
+            </div>
+            <div class="field">
+              <label class="field-label" for="qtySelect">Quantity</label>
+              <select id="qtySelect" class="select-input"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="custNotes"><span>Notes</span><span class="field-hint">optional</span></label>
+            <textarea id="custNotes" class="textarea-input" placeholder="Delivery info or special request…"></textarea>
+          </div>
+
+          <div class="summary-box">
+            <div class="summary-row"><span class="lbl">Colors</span><span class="val" id="sumColors">—</span></div>
+            <div class="summary-row"><span class="lbl">NFC Slot</span><span class="val" id="sumNfc">No</span></div>
+            <div class="summary-row"><span class="lbl">Folder</span><span class="val mono-sm" id="folderPreview">orders/Customer_2026-12-27/</span></div>
+            <div class="price-total-line">
+              <span class="lbl-strong">Estimated Total <span class="field-hint" id="sumUnit"></span></span>
+              <span class="price-big" id="sumTotal">Tk 0.00</span>
+            </div>
+            <div class="price-note">Placeholder price — edit in <code>config/pricing.json</code></div>
+          </div>
+
+          <button id="submitOrderBtn" type="submit" class="btn-primary">Submit Order Request</button>
+          <button id="downloadZipBtn" type="button" class="btn-secondary">Download Folder (.ZIP)</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <!-- Mobile Sticky Bottom Bar -->
+  <div id="bottomBar" class="bottom-bar">
+    <div class="bottom-bar-inner">
+      <div>
+        <div class="bb-price" id="bbPrice">Tk 0.00</div>
+        <div class="bb-meta" id="bbMeta">Estimated price</div>
+      </div>
+      <button id="jumpOrderBtn" type="button" class="bb-cta">Request Order ↓</button>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Order Request Saved</h3>
+        <button id="closeConfirmBtn" type="button" class="close-btn">Close</button>
+      </div>
+      <div class="modal-body" id="confirmBody"></div>
+      <div class="modal-foot">
+        <button id="confirmZipBtn" type="button" class="btn-secondary" style="flex:1;">Download .ZIP</button>
+        <button id="confirmOrdersBtn" type="button" class="btn-primary" style="flex:1;">View Orders</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Orders Drawer -->
+  <div id="ordersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ordersTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h3 id="ordersTitle">Saved Orders</h3>
+        <button id="closeOrdersBtn" type="button" class="close-btn">Close</button>
+      </div>
+      <div class="modal-body" id="ordersList"></div>
+    </div>
+  </div>
+
+  <div id="toastRoot" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js?v=20261230"></script>
+</body>
+</html>

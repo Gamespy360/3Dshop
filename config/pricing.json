@@ -1,0 +1,14 @@
+{
+  "_note": "PLACEHOLDER PRICES — change any number below anytime and refresh the browser.",
+  "currency_symbol": "Tk ",
+  "currency_code": "BDT",
+  "base_keychain": 7.50,
+  "icon_addon": 1.25,
+  "border_addon": 0.00,
+  "nfc_slot_addon": 3.50,
+  "bulk_discounts": [
+    { "min_qty": 25, "discount": 0.20 },
+    { "min_qty": 10, "discount": 0.12 },
+    { "min_qty": 5, "discount": 0.06 }
+  ]
+}

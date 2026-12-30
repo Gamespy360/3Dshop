@@ -1,0 +1,7 @@
+orders/
+tools/
+config/admin.json
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

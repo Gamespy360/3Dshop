@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""
+KeyForge Custom Keychain Order Server (Zero External Dependencies)
+- Serves static mobile-first frontend from ./public
+- Reads editable placeholder pricing from ./config/pricing.json
+- Saves order requests + real binary STL files + color/NFC print sheet
+  into ./orders/<CustomerName>_<YYYY-MM-DD>/
+- Provides Orders API + ZIP / individual file downloads
+"""
+
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import hmac
+import io
+import json
+import mimetypes
+import os
+import re
+import secrets
+import sys
+import zipfile
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
+
+ROOT_DIR = Path(__file__).resolve().parent
+PUBLIC_DIR = ROOT_DIR / "public"
+CONFIG_PATH = ROOT_DIR / "config" / "pricing.json"
+ADMIN_CONFIG_PATH = ROOT_DIR / "config" / "admin.json"
+ORDERS_DIR = Path(os.environ.get("ORDERS_DIR", str(ROOT_DIR / "orders"))).resolve()
+
+
+def load_admin_password() -> str:
+    env_pw = os.environ.get("KEYFORGE_ADMIN_PASSWORD", "").strip()
+    if env_pw:
+        return env_pw
+    if ADMIN_CONFIG_PATH.exists():
+        try:
+            data = json.loads(ADMIN_CONFIG_PATH.read_text(encoding="utf-8"))
+            pw = str(data.get("admin_password", "")).strip()
+            if pw:
+                return pw
+        except Exception:
+            pass
+    ADMIN_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    pw = secrets.token_urlsafe(6)
+    ADMIN_CONFIG_PATH.write_text(
+        json.dumps(
+            {
+                "_note": "Password required to open the Orders tab or download saved customer folders remotely.",
+                "admin_password": pw,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return pw
+
+MAX_BODY_BYTES = 45 * 1024 * 1024  # 45 MB safety cap for multi-part STLs + PNG proof
+SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+SAFE_FOLDER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
+def sanitize_folder_part(name: str, fallback: str = "Customer") -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "_", name.strip()).strip("_")
+    if not cleaned:
+        cleaned = fallback
+    return cleaned[:42]
+
+
+def unique_order_dir(customer_name: str, date_str: str) -> Path:
+    ORDERS_DIR.mkdir(parents=True, exist_ok=True)
+    safe_name = sanitize_folder_part(customer_name)
+    base_folder = f"{safe_name}_{date_str}"
+    candidate = ORDERS_DIR / base_folder
+    idx = 2
+    while candidate.exists():
+        candidate = ORDERS_DIR / f"{base_folder}_{idx}"
+        idx += 1
+    candidate.mkdir(parents=True, exist_ok=False)
+    return candidate
+
+
+def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
+    cust = order.get("customer", {})
+    design = order.get("design", {})
+    dims = order.get("dimensions_mm", {})
+    colors = order.get("colors", {})
+    nfc = design.get("nfc", {}) or {}
+    pricing = order.get("pricing", {})
+    files = order.get("saved_files", [])
+
+    lines = [
+        "====================================================",
+        "  KEYFORGE — CUSTOM KEYCHAIN ORDER SHEET",
+        "====================================================",
+        f"Folder       : {folder_name}",
+        f"Date         : {order.get('submitted_at', '')}",
+        f"Order ID     : {order.get('order_id', '')}",
+        "",
+        "--- CUSTOMER ---",
+        f"Name         : {cust.get('name', '')}",
+        f"Phone / WA   : {cust.get('phone', '') or '—'}",
+        f"Quantity     : {design.get('qty', 1)}",
+        f"Est. Price   : {pricing.get('currency', 'Tk ')}{pricing.get('total_price', 0):.2f} ({pricing.get('currency', 'Tk ')}{pricing.get('unit_price', 0):.2f} ea — placeholder)",
+        f"Notes        : {cust.get('notes', '') or '—'}",
+        "",
+        "--- DESIGN ---",
+        f"Name Text    : {design.get('name', '')}  ({design.get('font_label') or design.get('font', 'fredoka')}, {design.get('fontSize', 13.5)} mm)",
+        f"Base Height  : {design.get('baseThick', 3.6)} mm",
+        f"Raised Height: {design.get('raiseHeight', 1.4)} mm (text, icon & border)",
+        f"Outer Border : {'Yes' if design.get('rimEnabled') else 'No'}",
+        f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 12.5)} mm, gap {design.get('iconGap', 3.0)} mm)" if design.get('icon', 'none') != 'none' else ""),
+        f"Shape        : {design.get('shape', 'contour')} ({design.get('roundness', 50)}% round)",
+        f"Keyring Hole : {design.get('holePos', 'left')}",
+        f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('height', 0):.1f} x {dims.get('depth', 0):.1f} mm",
+        "",
+        "--- COLORS (PER STL FILE) ---",
+    ]
+
+    for part_name, meta in colors.items():
+        if not meta or not meta.get("used"):
+            continue
+        lines.append(f"  * {part_name:<8} -> {meta.get('name', 'Custom'):<10} ({meta.get('hex', '#000000')})  [{meta.get('file', '—')}]")
+
+    lines.extend(["", "--- NFC TAG SLOT ---"])
+    if nfc.get("enabled"):
+        layer_h = float(nfc.get("layer_height", 0.2))
+        pause_z = float(nfc.get("pause_z", 0.0))
+        pause_layer = round(pause_z / layer_h) if layer_h > 0 else 0
+        lines.extend([
+            "  ENABLED (hollow pocket inside base.stl)",
+            f"  Tag Size     : {nfc.get('preset_label', '25 mm')} -> pocket {nfc.get('cavity_dia', 0):.1f} mm x {nfc.get('cavity_height', 0):.2f} mm",
+            f"  >> PAUSE AT  : Z = {pause_z:.2f} mm (Layer {pause_layer} @ {layer_h:.2f} mm)",
+            f"  Tag Link/Note: {nfc.get('data_note', '') or '—'}",
+        ])
+    else:
+        lines.append("  None (solid base)")
+
+    lines.extend([
+        "",
+        "--- FILES ---",
+        *[f"  - {f}" for f in files],
+        "====================================================",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+class KeyForgeHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, directory=str(PUBLIC_DIR), **kwargs)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        sys.stdout.write(f"[KeyForge] {self.address_string()} - {format % args}\n")
+
+    def end_headers(self) -> None:
+        # Prevent stale cached HTML/CSS/JS mismatches after updates
+        path = unquote(urlparse(self.path).path).lower()
+        if path in ("", "/") or path.endswith((".html", ".css", ".js", ".json")):
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
+        super().end_headers()
+
+    def _send_json(self, payload: Any, status: int = 200) -> None:
+        data = json.dumps(payload, indent=2).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > MAX_BODY_BYTES:
+            raise ValueError("Invalid or oversized request payload.")
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def _is_admin(self, parsed: Any) -> bool:
+        expected = load_admin_password()
+        provided = self.headers.get("X-Admin-Password", "").strip()
+        if not provided:
+            qs = parse_qs(parsed.query)
+            vals = qs.get("key") or []
+            if vals:
+                provided = str(vals[0]).strip()
+        if not provided:
+            return False
+        return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+
+        if path == "/api/health":
+            self._send_json({"ok": True})
+            return
+
+        if path == "/api/config":
+            try:
+                cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                self._send_json(cfg)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
+        if path == "/api/orders":
+            if not self._is_admin(parsed):
+                self._send_json({"error": "Admin password required."}, status=401)
+                return
+            ORDERS_DIR.mkdir(parents=True, exist_ok=True)
+            orders = []
+            for entry in sorted(ORDERS_DIR.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+                if not entry.is_dir():
+                    continue
+                meta_path = entry / "order_details.json"
+                if meta_path.exists():
+                    try:
+                        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                        meta["folder_name"] = entry.name
+                        meta["folder_path"] = str(entry)
+                        meta["has_preview"] = (entry / "preview.png").exists()
+                        meta["files"] = sorted(p.name for p in entry.iterdir() if p.is_file())
+                        orders.append(meta)
+                    except Exception:
+                        continue
+            self._send_json({"orders": orders, "orders_dir": str(ORDERS_DIR)})
+            return
+
+        # /api/orders/<folder>/zip or /api/orders/<folder>/<filename>
+        if path.startswith("/api/orders/"):
+            if not self._is_admin(parsed):
+                self._send_json({"error": "Admin password required."}, status=401)
+                return
+            parts = path[len("/api/orders/"):].split("/")
+            if len(parts) == 2:
+                folder_name, target = parts
+                if not SAFE_FOLDER_RE.match(folder_name):
+                    self._send_json({"error": "Invalid folder name"}, status=400)
+                    return
+                folder_path = (ORDERS_DIR / folder_name).resolve()
+                if ORDERS_DIR.resolve() not in folder_path.parents or not folder_path.is_dir():
+                    self._send_json({"error": "Order folder not found"}, status=404)
+                    return
+
+                if target == "zip":
+                    buf = io.BytesIO()
+                    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        for f in sorted(folder_path.iterdir()):
+                            if f.is_file():
+                                zf.write(f, arcname=f"{folder_name}/{f.name}")
+                    data = buf.getvalue()
+                    self.send_response(HTTPStatus.OK)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Disposition", f'attachment; filename="{folder_name}.zip"')
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                    return
+
+                if not SAFE_FILE_RE.match(target):
+                    self._send_json({"error": "Invalid file name"}, status=400)
+                    return
+                file_path = (folder_path / target).resolve()
+                if folder_path not in file_path.parents or not file_path.is_file():
+                    self._send_json({"error": "File not found"}, status=404)
+                    return
+                data = file_path.read_bytes()
+                ctype, _ = mimetypes.guess_type(target)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", ctype or "application/octet-stream")
+                if target != "preview.png":
+                    self.send_header("Content-Disposition", f'attachment; filename="{target}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
+        if path == "/":
+            self.path = "/index.html"
+        try:
+            super().do_GET()
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path != "/api/orders":
+            self._send_json({"error": "Not found"}, status=404)
+            return
+
+        try:
+            payload = self._read_json_body()
+        except Exception as exc:
+            self._send_json({"error": f"Bad request body: {exc}"}, status=400)
+            return
+
+        customer = payload.get("customer") or {}
+        customer_name = str(customer.get("name", "")).strip()
+        if not customer_name:
+            self._send_json({"error": "Customer name is required."}, status=400)
+            return
+
+        stls: dict[str, str] = payload.get("stls") or {}
+        if not stls:
+            self._send_json({"error": "At least one STL file payload is required."}, status=400)
+            return
+
+        now = dt.datetime.now()
+        date_str = now.strftime("%Y-%m-%d")
+        order_dir = unique_order_dir(customer_name, date_str)
+        folder_name = order_dir.name
+        order_id = f"KF-{now.strftime('%Y%m%d-%H%M%S')}"
+
+        saved_files: list[str] = []
+        try:
+            for fname, b64 in stls.items():
+                if not SAFE_FILE_RE.match(fname) or not fname.lower().endswith(".stl"):
+                    continue
+                raw_stl = base64.b64decode(b64)
+                (order_dir / fname).write_bytes(raw_stl)
+                saved_files.append(fname)
+
+            if not saved_files:
+                raise ValueError("No valid STL files were decoded.")
+
+            preview_b64 = payload.get("preview_png")
+            if isinstance(preview_b64, str) and preview_b64.startswith("data:image/png;base64,"):
+                raw_png = base64.b64decode(preview_b64.split(",", 1)[1])
+                (order_dir / "preview.png").write_bytes(raw_png)
+                saved_files.append("preview.png")
+
+            record = {
+                "order_id": order_id,
+                "folder_name": folder_name,
+                "folder_path": str(order_dir),
+                "submitted_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+                "customer": customer,
+                "design": payload.get("design") or {},
+                "dimensions_mm": payload.get("dimensions_mm") or {},
+                "colors": payload.get("colors") or {},
+                "pricing": payload.get("pricing") or {},
+                "saved_files": sorted(saved_files + ["order_details.txt", "order_details.json"]),
+            }
+
+            txt_content = format_order_txt(record, folder_name)
+            (order_dir / "order_details.txt").write_text(txt_content, encoding="utf-8")
+            (order_dir / "order_details.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
+
+            self._send_json(
+                {
+                    "ok": True,
+                    "order_id": order_id,
+                    "folder_name": folder_name,
+                    "folder_path": str(order_dir),
+                    "saved_files": record["saved_files"],
+                },
+                status=201,
+            )
+        except Exception as exc:
+            self._send_json({"error": f"Failed saving order: {exc}"}, status=500)
+
+
+def main() -> None:
+    port = int(os.environ.get("PORT", "8080"))
+    host = os.environ.get("HOST", "0.0.0.0")
+    ORDERS_DIR.mkdir(parents=True, exist_ok=True)
+    server = ThreadingHTTPServer((host, port), KeyForgeHandler)
+    pw = load_admin_password()
+    print("============================================================")
+    print("  KeyForge Custom Keychain Studio Server")
+    print(f"  Local URL   : http://localhost:{port}")
+    print(f"  Orders Dir  : {ORDERS_DIR}")
+    print(f"  Pricing Cfg : {CONFIG_PATH}")
+    print(f"  Admin Pass  : {pw}  (edit in {ADMIN_CONFIG_PATH})")
+    print("  Press Ctrl+C to stop.")
+    print("============================================================")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down...")
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
