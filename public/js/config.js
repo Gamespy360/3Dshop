@@ -102,7 +102,7 @@ export const DEFAULT_STATE = {
   holePos: 'left',
   holeMount: 'tab',
   holeDia: 4.0,
-  baseThick: 3.6,
+  baseThick: 2.8,
   padding: 5.5,
   rimEnabled: false,
   baseColor: '#1e293b',

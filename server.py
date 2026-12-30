@@ -111,7 +111,7 @@ def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
         "",
         "--- DESIGN ---",
         f"Name Text    : {design.get('name', '')}  ({design.get('font_label') or design.get('font', 'fredoka')}, {design.get('fontSize', 13.5)} mm)",
-        f"Base Height  : {design.get('baseThick', 3.6)} mm",
+        f"Base Height  : {design.get('baseThick', 2.8)} mm",
         f"Raised Height: {design.get('raiseHeight', 1.4)} mm (text, icon & border)",
         f"Outer Border : {'Yes' if design.get('rimEnabled') else 'No'}",
         f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 12.5)} mm, gap {design.get('iconGap', 3.0)} mm)" if design.get('icon', 'none') != 'none' else ""),
