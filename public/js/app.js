@@ -219,10 +219,6 @@ function syncUI() {
   $('iconSizeVal').textContent = `${Number(state.iconSize).toFixed(1)} mm`;
   $('iconGapSlider').value = String(state.iconGap);
   $('iconGapVal').textContent = `${Number(state.iconGap).toFixed(1)} mm`;
-  $('baseHeightSlider').value = String(state.baseThick);
-  $('baseHeightVal').textContent = `${Number(state.baseThick).toFixed(1)} mm`;
-  $('raiseHeightSlider').value = String(state.raiseHeight);
-  $('raiseHeightVal').textContent = `${Number(state.raiseHeight).toFixed(1)} mm`;
 
   document.querySelectorAll('[data-font]').forEach(b => b.classList.toggle('active', b.dataset.font === state.font));
   document.querySelectorAll('[data-icon]').forEach(b => b.classList.toggle('active', b.dataset.icon === state.icon));
@@ -286,7 +282,6 @@ function updateReadouts(gen = latestGenerated) {
 
   $('nameLen').textContent = String(state.name.length);
   $('dimChip').textContent = `${L.totalW.toFixed(0)} × ${L.totalH.toFixed(0)} mm`;
-  $('baseHeightVal').textContent = `${L.baseThick.toFixed(1)} mm${L.nfcEnabled && L.baseThick > state.baseThick ? ' (NFC min)' : ''}`;
   $('iconPriceHint').textContent = pricingCfg.icon_addon > 0 ? `+${p.currency}${Number(pricingCfg.icon_addon).toFixed(2)}` : 'optional';
   $('borderPriceHint').textContent = pricingCfg.border_addon > 0 ? `raised rim · +${p.currency}${Number(pricingCfg.border_addon).toFixed(2)}` : 'raised rim · free';
 
@@ -610,15 +605,6 @@ function bindEvents() {
   $('roundnessSlider').addEventListener('input', e => {
     state.roundness = Number(e.target.value);
     $('roundnessVal').textContent = `${state.roundness}%`;
-    scheduleRebuild(false);
-  });
-  $('baseHeightSlider').addEventListener('input', e => {
-    state.baseThick = Number(e.target.value);
-    scheduleRebuild(false);
-  });
-  $('raiseHeightSlider').addEventListener('input', e => {
-    state.raiseHeight = Number(e.target.value);
-    $('raiseHeightVal').textContent = `${state.raiseHeight.toFixed(1)} mm`;
     scheduleRebuild(false);
   });
   $('borderToggle').addEventListener('change', e => {
