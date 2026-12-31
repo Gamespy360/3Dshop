@@ -15,9 +15,12 @@ export const FALLBACK_PRICING = {
   ]
 };
 
+export const BUILD_VOLUME_MM = { x: 260, y: 260, z: 260 };
+
 export const FILAMENTS = [
   { name: 'Black', hex: '#1e293b' },
   { name: 'White', hex: '#f8fafc' },
+  { name: 'Red', hex: '#e11d48' },
   { name: 'Blue', hex: '#2563eb' },
   { name: 'Yellow', hex: '#ffe600' },
   { name: 'Green', hex: '#16a34a' },
@@ -104,19 +107,19 @@ export const FALLBACK_PRODUCTS = [
   {
     id: 'bookmarks-snoopyv2',
     category: 'Bookmarks',
-    name: 'Snoopy V2 Bookmark',
-    description: 'Adorable multi-color Snoopy holding a book.',
-    price: 150.00,
+    name: 'Snoopy Bookmark',
+    description: 'Cute multi-color Snoopy holding a book.',
+    price: 130.00,
     model: 'Bookmarks/SnoopyV2.3mf',
     model_url: '/products/Bookmarks/SnoopyV2.3mf',
-    color_labels: {}
+    color_labels: { '1': 'Outline & Base', '2': 'Snoopy Body', '3': 'Book Accent' }
   },
   {
     id: 'bookmarks-mandala-jewellery-box',
-    category: 'Bookmarks',
-    name: 'Mandala Jewellery Box',
-    description: 'Two-piece jewelry organizer box with a raised mandala lid.',
-    price: 450.00,
+    category: 'Jewellery Box',
+    name: 'Mandala Box (16 Compartment)',
+    description: '16 compartment (12+2+2) organizer box with mandala lid · 10 × 10 cm.',
+    price: 350.00,
     model: 'Bookmarks/Mandala Jewellery Box.3mf',
     model_url: '/products/Bookmarks/Mandala%20Jewellery%20Box.3mf',
     color_labels: { '1': 'Box & Mandala', '3': 'Lid Base' }
@@ -134,9 +137,9 @@ export const FALLBACK_PRODUCTS = [
   {
     id: 'jewellery-box-butterfly',
     category: 'Jewellery Box',
-    name: 'Butterfly Jewelry Box',
-    description: 'Two-piece jewelry organizer box with a geometric butterfly lid.',
-    price: 450.00,
+    name: 'Butterfly Box (14 Compartment)',
+    description: '14 compartment (12+2) organizer box with butterfly lid · 10 × 10 cm.',
+    price: 300.00,
     model: 'Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf',
     model_url: '/products/Jewellery%20Box/Jewelry%2Bbox%2Borganizer%2B-%2BButterfly%2B3mf.3mf',
     color_labels: { '1': 'Lid Base', '2': 'Box & Butterfly' }

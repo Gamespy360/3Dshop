@@ -1,7 +1,20 @@
 {
-  "_how_to_edit": "Drop .3mf (or .stl) files into any category folder under public/products/<Category>/ and they appear automatically. Add optional overrides below keyed by model path to set custom names, descriptions, prices (Tk), or color_labels.",
+  "_how_to_edit": "Drop .3mf (or .stl) files into any category folder under public/products/<Category>/ and they appear automatically. Add optional overrides below keyed by model path to set custom names, categories, descriptions, prices (Tk), or color_labels.",
+  "build_volume_mm": { "x": 260, "y": 260, "z": 260 },
   "default_price": 150.00,
   "products": [
+    {
+      "id": "snoopy-bookmark",
+      "model": "Bookmarks/SnoopyV2.3mf",
+      "name": "Snoopy Bookmark",
+      "description": "Cute multi-color Snoopy holding a book.",
+      "price": 130.00,
+      "color_labels": {
+        "1": "Outline & Base",
+        "2": "Snoopy Body",
+        "3": "Book Accent"
+      }
+    },
     {
       "id": "cat-bookmark",
       "model": "Bookmarks/Cat+Bookmark.3mf",
@@ -24,23 +37,24 @@
       }
     },
     {
-      "id": "snoopy-bookmark",
-      "model": "Bookmarks/SnoopyV2.3mf",
-      "name": "Snoopy V2 Bookmark",
-      "description": "Cute multi-color Snoopy holding a book.",
-      "price": 150.00,
+      "id": "butterfly-jewellery-box",
+      "model": "Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf",
+      "category": "Jewellery Box",
+      "name": "Butterfly Box (14 Compartment)",
+      "description": "14 compartment (12+2) organizer box with butterfly lid · 10 × 10 cm.",
+      "price": 300.00,
       "color_labels": {
-        "1": "Outline & Base",
-        "2": "Snoopy Body",
-        "3": "Book Accent"
+        "1": "Lid Base",
+        "2": "Box & Butterfly"
       }
     },
     {
       "id": "mandala-jewellery-box",
       "model": "Bookmarks/Mandala Jewellery Box.3mf",
-      "name": "Mandala Jewellery Box",
-      "description": "Two-piece jewelry organizer box with a raised mandala lid.",
-      "price": 450.00,
+      "category": "Jewellery Box",
+      "name": "Mandala Box (16 Compartment)",
+      "description": "16 compartment (12+2+2) organizer box with mandala lid · 10 × 10 cm.",
+      "price": 350.00,
       "color_labels": {
         "1": "Box & Mandala",
         "3": "Lid Base"
@@ -54,17 +68,6 @@
       "price": 950.00,
       "color_labels": {
         "1": "Piece Color"
-      }
-    },
-    {
-      "id": "butterfly-jewellery-box",
-      "model": "Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf",
-      "name": "Butterfly Jewelry Box",
-      "description": "Two-piece jewelry organizer box with a geometric butterfly lid.",
-      "price": 450.00,
-      "color_labels": {
-        "1": "Lid Base",
-        "2": "Box & Butterfly"
       }
     }
   ]

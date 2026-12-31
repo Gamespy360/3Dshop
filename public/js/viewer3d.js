@@ -100,13 +100,29 @@ function buildDiscMesh(cx, cy, z0, z1, radius, segs = 40) {
   return new Float32Array(out);
 }
 
-function buildGridLines(halfSize = 70, step = 10) {
+function buildGridLines(halfSize = 130, step = 10) {
   const out = [];
   for (let p = -halfSize; p <= halfSize; p += step) {
     out.push(p, -halfSize, -0.05, p, halfSize, -0.05);
     out.push(-halfSize, p, -0.05, halfSize, p, -0.05);
   }
   return new Float32Array(out);
+}
+
+function buildPlateBorderLines(halfSize = 130, zHeight = 260) {
+  const h = halfSize;
+  return new Float32Array([
+    // Build plate outer perimeter (260 x 260 mm)
+    -h, -h, -0.03,  h, -h, -0.03,
+     h, -h, -0.03,  h,  h, -0.03,
+     h,  h, -0.03, -h,  h, -0.03,
+    -h,  h, -0.03, -h, -h, -0.03,
+    // Subtle corner tick markers showing 260 mm Z height reference
+    -h, -h, -0.03, -h, -h, 12,
+     h, -h, -0.03,  h, -h, 12,
+     h,  h, -0.03,  h,  h, 12,
+    -h,  h, -0.03, -h,  h, 12
+  ]);
 }
 
 function buildSliceRingLines(cx, cy, z, radius, segs = 48) {
@@ -256,9 +272,14 @@ export class KeychainViewer3D {
     };
 
     this.gridBuf = gl.createBuffer();
-    this.gridVerts = buildGridLines(80, 10);
+    this.gridVerts = buildGridLines(130, 10);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.gridBuf);
     gl.bufferData(gl.ARRAY_BUFFER, this.gridVerts, gl.STATIC_DRAW);
+
+    this.plateBorderBuf = gl.createBuffer();
+    this.plateBorderVerts = buildPlateBorderLines(130, 260);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.plateBorderBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, this.plateBorderVerts, gl.STATIC_DRAW);
 
     this.nfcRingBuf = gl.createBuffer();
     this.nfcRingCount = 0;
@@ -500,7 +521,7 @@ export class KeychainViewer3D {
     const view = mat4LookAt(eye, this.target, up);
     const mvp = mat4Multiply(proj, view);
 
-    // 1) Draw build plate grid
+    // 1) Draw 260 x 260 mm build plate grid + outer border
     if (this.showGrid) {
       gl.useProgram(this.lineProg);
       gl.uniformMatrix4fv(this.lLoc.uMVP, false, mvp);
@@ -509,6 +530,11 @@ export class KeychainViewer3D {
       gl.enableVertexAttribArray(this.lLoc.aPos);
       gl.vertexAttribPointer(this.lLoc.aPos, 3, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, this.gridVerts.length / 3);
+
+      gl.uniform4f(this.lLoc.uColor, this.isLight ? 0.15 : 0.55, this.isLight ? 0.25 : 0.65, this.isLight ? 0.42 : 0.85, 0.42);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.plateBorderBuf);
+      gl.vertexAttribPointer(this.lLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, this.plateBorderVerts.length / 3);
     }
 
     // Material gloss settings
