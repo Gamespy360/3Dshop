@@ -134,7 +134,7 @@ def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
         pause_layer = round(pause_z / layer_h) if layer_h > 0 else 0
         lines.extend([
             "  ENABLED (hollow pocket inside base.stl)",
-            f"  Tag Size     : {nfc.get('preset_label', '25 mm')} -> pocket {nfc.get('cavity_dia', 0):.1f} mm x {nfc.get('cavity_height', 0):.2f} mm",
+            f"  Tag Size     : {nfc.get('preset_label', 'NTAG213 NFC Sticker Tag – 27mm Round')} -> pocket {nfc.get('cavity_dia', 0):.1f} mm x {nfc.get('cavity_height', 0):.2f} mm",
             f"  >> PAUSE AT  : Z = {pause_z:.2f} mm (Layer {pause_layer} @ {layer_h:.2f} mm)",
             f"  Tag Link/Note: {nfc.get('data_note', '') or '—'}",
         ])

@@ -60,9 +60,7 @@ export const HOLE_POSITIONS = [
 ];
 
 export const NFC_PRESETS = [
-  { id: 'ntag25', label: '25 mm (NTAG213 / 215)', tagDia: 25.0, tagThick: 0.8, clearance: 0.6, zClearance: 0.4 },
-  { id: 'mini18', label: '18 mm (Mini Sticker)', tagDia: 18.0, tagThick: 0.8, clearance: 0.6, zClearance: 0.4 },
-  { id: 'coin30', label: '30 mm (Coin Disc)', tagDia: 30.0, tagThick: 1.0, clearance: 0.6, zClearance: 0.4 }
+  { id: 'ntag27', label: 'NTAG213 NFC Sticker Tag – 27mm Round', tagDia: 27.0, tagThick: 0.8, clearance: 0.6, zClearance: 0.4 }
 ];
 
 // Normalized in 0..24 coordinate box (chunky print-friendly cute silhouettes)
@@ -114,8 +112,8 @@ export const DEFAULT_STATE = {
   qty: 1,
   nfc: {
     enabled: false,
-    preset: 'ntag25',
-    tagDia: 25.0,
+    preset: 'ntag27',
+    tagDia: 27.0,
     tagThick: 0.8,
     clearance: 0.6,
     zClearance: 0.4,
@@ -141,7 +139,7 @@ export function getIconDef(id) {
 }
 
 export function getNfcSpecs(nfc) {
-  const cavityDia = Math.max(8, Number(nfc.tagDia || 25) + Number(nfc.clearance ?? 0.6));
+  const cavityDia = Math.max(8, Number(nfc.tagDia || 27) + Number(nfc.clearance ?? 0.6));
   const cavityHeight = Math.max(0.6, Number(nfc.tagThick || 0.8) + Number(nfc.zClearance ?? 0.4));
   const floor = 1.2;
   const cover = 1.2;

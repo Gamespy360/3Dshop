@@ -4,7 +4,6 @@ import {
   FILAMENTS,
   FONTS,
   ICONS,
-  NFC_PRESETS,
   SHAPES,
   findFilamentName,
   getFontDef
@@ -160,8 +159,6 @@ function renderStaticGrids() {
     scheduleRebuild(true);
   });
 
-  $('nfcPresetSelect').innerHTML = NFC_PRESETS.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
-
   [
     ['swatchesBase', 'baseColor'],
     ['swatchesText', 'textColor'],
@@ -219,14 +216,12 @@ function syncUI() {
 
   const nfcOn = state.nfc.enabled;
   $('nfcToggle').checked = nfcOn;
-  $('nfcPanel').classList.toggle('hidden', !nfcOn);
   $('step-3').classList.toggle('nfc-on', nfcOn);
   $('toggleXrayBtn').style.display = nfcOn ? 'inline-block' : 'none';
   if (!nfcOn && viewer.xray) {
     viewer.xray = false;
     $('toggleXrayBtn').classList.remove('nfc-active');
   }
-  $('nfcPresetSelect').value = state.nfc.preset;
 }
 
 function scheduleRebuild(immediate = false) {
@@ -261,12 +256,9 @@ function updateReadouts(gen = latestGenerated) {
   $('iconPriceHint').textContent = pricingCfg.icon_addon > 0 ? `+${p.currency}${Number(pricingCfg.icon_addon).toFixed(2)}` : 'optional';
   $('borderPriceHint').textContent = pricingCfg.border_addon > 0 ? `raised rim · +${p.currency}${Number(pricingCfg.border_addon).toFixed(2)}` : 'raised rim · free';
 
-  if (L.nfcEnabled) {
-    $('nfcPauseLine').innerHTML = `<strong>NFC slot included</strong> (${escapeHtml(L.nfcSpec.presetLabel)})`;
-    $('nfcSub').textContent = 'Hidden pocket sealed inside';
-  } else {
-    $('nfcSub').textContent = 'Hidden pocket sealed mid-print';
-  }
+  $('nfcSub').textContent = L.nfcEnabled
+    ? 'Included · hidden pocket sealed inside'
+    : 'Hidden pocket sealed mid-print';
 
   const colorParts = [
     `<span class="color-dot-inline" style="background:${state.baseColor}"></span>${findFilamentName(state.baseColor)}`,
@@ -406,13 +398,6 @@ function bindEvents() {
     viewer.render();
   });
 
-  $('peekNfcBtn').addEventListener('click', () => {
-    viewer.xray = true;
-    $('toggleXrayBtn').classList.add('nfc-active');
-    viewer.setCameraPreset('nfc');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
-
   $('inputName').addEventListener('input', e => { state.name = e.target.value; scheduleRebuild(false); });
   $('textSizeSlider').addEventListener('input', e => {
     state.fontSize = Number(e.target.value);
@@ -447,17 +432,6 @@ function bindEvents() {
     syncUI();
     scheduleRebuild(true);
   });
-  $('nfcPresetSelect').addEventListener('change', e => {
-    const preset = NFC_PRESETS.find(p => p.id === e.target.value);
-    if (!preset) return;
-    state.nfc.preset = preset.id;
-    state.nfc.tagDia = preset.tagDia;
-    state.nfc.tagThick = preset.tagThick;
-    state.nfc.clearance = preset.clearance;
-    state.nfc.zClearance = preset.zClearance;
-    scheduleRebuild(true);
-  });
-  $('nfcDataNote').addEventListener('input', e => { state.nfc.dataNote = e.target.value; });
 
   $('custName').addEventListener('input', () => updateReadouts());
   $('qtySelect').addEventListener('change', e => { state.qty = +e.target.value; updateReadouts(); });
