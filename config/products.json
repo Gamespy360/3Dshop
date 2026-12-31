@@ -1,8 +1,22 @@
 {
-  "_how_to_edit": "Drop .3mf (or .stl) files into any category folder under public/products/<Category>/ and they appear automatically. Add optional overrides below keyed by model path to set custom names, categories, descriptions, prices (Tk), or color_labels.",
+  "_how_to_edit": "Drop .3mf (or .stl) files into any category folder under public/products/<Category>/ and they appear automatically. Add optional overrides below keyed by model path to set custom names, categories, descriptions, prices (Tk), price_note, badge, selectable_items, item_labels, or color_labels.",
   "build_volume_mm": { "x": 260, "y": 260, "z": 260 },
   "default_price": 150.00,
   "products": [
+    {
+      "id": "cat-bookmark",
+      "model": "Bookmarks/Cat+Bookmark.3mf",
+      "name": "Cat Bookmark (5 Pieces)",
+      "description": "Value pack of 5 cute peeking cat bookmarks (Tk 40 each).",
+      "price": 200.00,
+      "price_note": "for 5 pcs",
+      "badge": "5 pcs pack",
+      "highlight": true,
+      "color_labels": {
+        "2": "Bookmark Body",
+        "3": "Cat Face & Paws"
+      }
+    },
     {
       "id": "snoopy-bookmark",
       "model": "Bookmarks/SnoopyV2.3mf",
@@ -13,17 +27,6 @@
         "1": "Outline & Base",
         "2": "Snoopy Body",
         "3": "Book Accent"
-      }
-    },
-    {
-      "id": "cat-bookmark",
-      "model": "Bookmarks/Cat+Bookmark.3mf",
-      "name": "Cat Bookmark",
-      "description": "Cute peeking cat bookmark with raised ears and paws.",
-      "price": 120.00,
-      "color_labels": {
-        "2": "Bookmark Body",
-        "3": "Cat Face & Paws"
       }
     },
     {
@@ -64,8 +67,19 @@
       "id": "classic-staunton-chess-set",
       "model": "Chess/Classic+Staunton+Chess+Set.3mf",
       "name": "Classic Staunton Chess Set",
-      "description": "Full Staunton chess piece set (King, Queen, Rook, Bishop, Knight, Pawn).",
-      "price": 950.00,
+      "description": "Inspect each piece individually — King, Queen, Bishop, Knight, Rook, or Pawn.",
+      "price": 150.00,
+      "price_note": "per piece",
+      "selectable_items": true,
+      "item_labels": {
+        "2": "King",
+        "12": "Queen",
+        "6": "Bishop",
+        "4": "Knight",
+        "10": "Rook",
+        "8": "Pawn"
+      },
+      "item_order": ["2", "12", "6", "4", "10", "8"],
       "color_labels": {
         "1": "Piece Color"
       }

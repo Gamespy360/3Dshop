@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>THE 3D SHOP — Custom Keychains &amp; 3D Prints</title>
-  <link rel="icon" type="image/png" href="./logo.png?v=20261231m" />
-  <link rel="apple-touch-icon" href="./logo.png?v=20261231m" />
+  <link rel="icon" type="image/png" href="./logo.png?v=20261231n" />
+  <link rel="apple-touch-icon" href="./logo.png?v=20261231n" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231m" />
+  <link rel="stylesheet" href="./styles.css?v=20261231n" />
 </head>
 <body>
   <header class="topbar">
@@ -163,7 +163,11 @@
         <section class="step-card">
           <div class="step-head">
             <span class="step-num">2</span>
-            <h2 class="step-title">Pick Colors</h2>
+            <h2 class="step-title">Preview &amp; Colors</h2>
+          </div>
+          <div id="piecePicker" class="piece-picker hidden">
+            <span class="field-label"><span>Piece View</span><span class="field-hint" id="pieceHint">Tap to inspect each piece</span></span>
+            <div id="pieceTabs" class="piece-tabs"></div>
           </div>
           <div id="productColorPickers" class="field-group">
             <div class="field-hint">Loading colors from 3D model…</div>
@@ -243,6 +247,6 @@
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231m"></script>
+  <script type="module" src="./js/app.js?v=20261231n"></script>
 </body>
 </html>

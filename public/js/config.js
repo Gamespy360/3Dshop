@@ -87,12 +87,15 @@ export const FALLBACK_PRODUCTS = [
   {
     id: 'bookmarks-cat-bookmark',
     category: 'Bookmarks',
-    name: 'Cat Bookmark',
-    description: 'Cute peeking cat bookmark with raised face and paws.',
-    price: 120.00,
+    name: 'Cat Bookmark (5 Pieces)',
+    description: 'Value pack of 5 cute peeking cat bookmarks (Tk 40 each).',
+    price: 200.00,
+    price_note: 'for 5 pcs',
+    badge: '5 pcs pack',
+    highlight: true,
     model: 'Bookmarks/Cat+Bookmark.3mf',
     model_url: '/products/Bookmarks/Cat%2BBookmark.3mf',
-    color_labels: {}
+    color_labels: { '2': 'Bookmark Body', '3': 'Cat Face & Paws' }
   },
   {
     id: 'bookmarks-quran-bookmark',
@@ -128,8 +131,12 @@ export const FALLBACK_PRODUCTS = [
     id: 'chess-classic-staunton-chess-set',
     category: 'Chess',
     name: 'Classic Staunton Chess Set',
-    description: 'Full 6-piece Staunton chess set (King, Queen, Rook, Bishop, Knight, Pawn).',
-    price: 950.00,
+    description: 'Inspect each piece individually — King, Queen, Bishop, Knight, Rook, or Pawn.',
+    price: 150.00,
+    price_note: 'per piece',
+    selectable_items: true,
+    item_labels: { '2': 'King', '12': 'Queen', '6': 'Bishop', '4': 'Knight', '10': 'Rook', '8': 'Pawn' },
+    item_order: ['2', '12', '6', '4', '10', '8'],
     model: 'Chess/Classic+Staunton+Chess+Set.3mf',
     model_url: '/products/Chess/Classic%2BStaunton%2BChess%2BSet.3mf',
     color_labels: { '1': 'Piece Color' }

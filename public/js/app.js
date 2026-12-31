@@ -31,7 +31,8 @@ let products = structuredClone(FALLBACK_PRODUCTS);
 let selectedProductId = products[0]?.id || '';
 // Per-product selected filament hexes keyed by part.key (e.g. { slot_1: '#d6c2a5', slot_3: '#f8fafc' })
 const productPartColors = new Map();
-const modelCache = new Map(); // model_url -> { parts, dimensions_mm }
+const selectedProductPieces = new Map(); // prodId -> 'all' | item.id
+const modelCache = new Map(); // model_url -> { parts, items, dimensions_mm }
 let productLoadSeq = 0;
 
 let latestGenerated = null;
@@ -81,6 +82,35 @@ function getSelectedProductColorMap(prod, model) {
   return map;
 }
 
+function getSelectedPiece(prod, model) {
+  if (!prod || !prod.selectable_items || !model || !Array.isArray(model.items) || model.items.length < 2) {
+    return null; // view whole model
+  }
+  const pid = selectedProductPieces.get(prod.id) || 'all';
+  if (pid === 'all') return null;
+  return model.items.find(it => it.id === pid) || null;
+}
+
+function getActiveProductDisplay(prod, model) {
+  if (!model) return null;
+  const piece = getSelectedPiece(prod, model);
+  if (piece) {
+    return {
+      parts: piece.parts,
+      dimensions_mm: piece.dimensions_mm,
+      pieceLabel: piece.label,
+      pieceCount: 1
+    };
+  }
+  const isSelectableSet = Boolean(prod?.selectable_items && model.items && model.items.length > 1);
+  return {
+    parts: model.parts,
+    dimensions_mm: model.dimensions_mm,
+    pieceLabel: isSelectableSet ? `All ${model.items.length} Pieces` : '',
+    pieceCount: isSelectableSet ? model.items.length : 1
+  };
+}
+
 function calcPrice() {
   const c = pricingCfg;
   const cur = c.currency_symbol || 'Tk ';
@@ -89,6 +119,10 @@ function calcPrice() {
   if (activeSection === 'products') {
     const prod = getSelectedProduct();
     unit = Number(prod?.price || 0);
+    if (prod && prod.selectable_items && latestProductModel && latestProductModel.items?.length > 1) {
+      const piece = getSelectedPiece(prod, latestProductModel);
+      if (!piece) unit *= latestProductModel.items.length; // All 6 pieces * 150 tk
+    }
   } else {
     unit = Number(c.base_keychain || 7.5);
     if (state.icon !== 'none') unit += Number(c.icon_addon || 0);
@@ -185,19 +219,44 @@ function renderProductsGrid() {
       ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
       : '';
     return `
-      <button type="button" data-product="${escapeHtml(p.id)}" class="product-card ${p.id === selectedProductId ? 'active' : ''}">
+      <button type="button" data-product="${escapeHtml(p.id)}" class="product-card ${p.highlight ? 'highlight' : ''} ${p.id === selectedProductId ? 'active' : ''}">
         <div class="product-card-body">
-          ${p.category ? `<div class="product-cat">${escapeHtml(p.category)}</div>` : ''}
+          <div class="product-meta-row">
+            ${p.category ? `<span class="product-cat">${escapeHtml(p.category)}</span>` : ''}
+            ${p.badge ? `<span class="product-badge">${escapeHtml(p.badge)}</span>` : ''}
+          </div>
           <div class="product-name">${escapeHtml(p.name)}</div>
           ${p.description ? `<div class="product-desc">${escapeHtml(p.description)}</div>` : ''}
           <div class="product-dims">${dimText ? `${escapeHtml(dimText)} · ` : ''}3D color preview</div>
         </div>
-        <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
+        <div class="product-price-col">
+          <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
+          ${p.price_note ? `<div class="product-price-note">${escapeHtml(p.price_note)}</div>` : ''}
+        </div>
       </button>`;
   }).join('');
 }
 
+function renderPiecePicker() {
+  const picker = $('piecePicker');
+  const prod = getSelectedProduct();
+  const model = latestProductModel;
+  if (!prod || !prod.selectable_items || !model || !Array.isArray(model.items) || model.items.length < 2) {
+    picker.classList.add('hidden');
+    return;
+  }
+  const activePieceId = selectedProductPieces.get(prod.id) || 'all';
+  picker.classList.remove('hidden');
+  $('pieceTabs').innerHTML = [
+    `<button type="button" data-piece="all" class="piece-tab ${activePieceId === 'all' ? 'active' : ''}">All ${model.items.length} Pieces</button>`,
+    ...model.items.map(it =>
+      `<button type="button" data-piece="${escapeHtml(it.id)}" class="piece-tab ${activePieceId === it.id ? 'active' : ''}">${escapeHtml(it.label)}</button>`
+    )
+  ].join('');
+}
+
 function renderProductColorPickers() {
+  renderPiecePicker();
   const root = $('productColorPickers');
   const prod = getSelectedProduct();
   const model = latestProductModel;
@@ -303,6 +362,20 @@ function renderStaticGrids() {
     selectedProductId = prod.id;
     syncUI();
     await loadSelectedProduct3D(true);
+  });
+
+  $('pieceTabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-piece]');
+    if (!b) return;
+    const prod = getSelectedProduct();
+    if (!prod || !latestProductModel) return;
+    selectedProductPieces.set(prod.id, b.dataset.piece);
+    const disp = getActiveProductDisplay(prod, latestProductModel);
+    const colorMap = getSelectedProductColorMap(prod, latestProductModel);
+    const viewParts = disp.parts.map(p => ({ ...p, color: colorMap[p.key] }));
+    viewer.setMultiPartMesh(viewParts, disp.dimensions_mm, { refit: true });
+    renderPiecePicker();
+    updateReadouts();
   });
 
   $('productColorPickers').addEventListener('click', e => {
@@ -427,7 +500,7 @@ async function loadSelectedProduct3D(refit = true) {
       const buf = await res.arrayBuffer();
       if (seq !== productLoadSeq) return;
       if (modelName.toLowerCase().endsWith('.3mf')) {
-        parsed = await parse3MF(buf, prod.color_labels || {});
+        parsed = await parse3MF(buf, prod.color_labels || {}, prod.item_labels || {}, prod.item_order || []);
       } else {
         const stl = parseSTL(buf);
         parsed = {
@@ -446,9 +519,10 @@ async function loadSelectedProduct3D(refit = true) {
     if (seq !== productLoadSeq) return;
     latestProductModel = parsed;
     const colorMap = getSelectedProductColorMap(prod, parsed);
-    const viewParts = parsed.parts.map(p => ({ ...p, color: colorMap[p.key] }));
+    const disp = getActiveProductDisplay(prod, parsed);
+    const viewParts = disp.parts.map(p => ({ ...p, color: colorMap[p.key] }));
     if (activeSection === 'products') {
-      viewer.setMultiPartMesh(viewParts, parsed.dimensions_mm, { refit });
+      viewer.setMultiPartMesh(viewParts, disp.dimensions_mm, { refit });
     }
     renderProductColorPickers();
     updateReadouts();
@@ -484,13 +558,14 @@ function updateReadouts(gen = latestGenerated) {
   if (activeSection === 'products') {
     const prod = getSelectedProduct();
     const model = latestProductModel;
-    const dims = model?.dimensions_mm || prod?.dimensions_mm || {};
+    const disp = getActiveProductDisplay(prod, model);
+    const dims = disp?.dimensions_mm || prod?.dimensions_mm || {};
     const dimLabel = (dims.width && dims.depth && dims.height)
       ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
       : '—';
     $('dimChip').textContent = dimLabel;
     $('sumItemLabel').textContent = 'Product';
-    $('sumItem').textContent = prod ? prod.name : '—';
+    $('sumItem').textContent = prod ? (disp?.pieceLabel ? `${prod.name} — ${disp.pieceLabel}` : prod.name) : '—';
     if (prod && model && model.parts.length) {
       const colorMap = getSelectedProductColorMap(prod, model);
       $('sumColors').innerHTML = model.parts.map(part => {
@@ -500,10 +575,10 @@ function updateReadouts(gen = latestGenerated) {
     } else {
       $('sumColors').textContent = '—';
     }
-    $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
+    $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : (prod?.price_note && !disp?.pieceLabel ? `(${prod.price_note})` : '');
     $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
     $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
-    $('bbMeta').textContent = prod ? prod.name : '3D print';
+    $('bbMeta').textContent = prod ? (disp?.pieceLabel ? `${prod.name} · ${disp.pieceLabel}` : prod.name) : '3D print';
     return;
   }
 
@@ -578,8 +653,9 @@ function buildProductOrderPayload(customerInfo) {
   if (!prod) throw new Error('Please choose a product first.');
   const modelName = prod.model || prod.stl || '';
   const model = latestProductModel;
+  const disp = getActiveProductDisplay(prod, model);
   const p = calcPrice();
-  const dims = model?.dimensions_mm || prod.dimensions_mm || { width: 0, depth: 0, height: 0 };
+  const dims = disp?.dimensions_mm || prod.dimensions_mm || { width: 0, depth: 0, height: 0 };
 
   const colors = {};
   if (model && model.parts.length) {
@@ -598,6 +674,7 @@ function buildProductOrderPayload(customerInfo) {
     product: {
       id: prod.id,
       name: prod.name,
+      piece_label: disp?.pieceLabel || '',
       model: modelName,
       stl: modelName,
       qty: state.qty
@@ -654,7 +731,7 @@ function showConfirmation(payload, serverData) {
   const { customer, design, product, colors, pricing } = payload;
   const isProduct = payload.order_type === 'product';
   const itemLine = isProduct
-    ? `${escapeHtml(product.name)} · Qty ${product.qty}`
+    ? `${escapeHtml(product.name)}${product.piece_label ? ` — ${escapeHtml(product.piece_label)}` : ''} · Qty ${product.qty}`
     : `${escapeHtml(design.name)} (${escapeHtml(design.font_label || design.font)}) · Qty ${design.qty}`;
 
   $('confirmBody').innerHTML = `

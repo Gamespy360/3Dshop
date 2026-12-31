@@ -146,6 +146,12 @@ def load_products() -> list[dict[str, Any]]:
                 "model_url": encoded_url,
                 "stl_url": encoded_url,
                 "color_labels": ov.get("color_labels") if isinstance(ov.get("color_labels"), dict) else {},
+                "price_note": str(ov.get("price_note") or ""),
+                "badge": str(ov.get("badge") or ""),
+                "highlight": bool(ov.get("highlight")),
+                "selectable_items": bool(ov.get("selectable_items")),
+                "item_labels": ov.get("item_labels") if isinstance(ov.get("item_labels"), dict) else {},
+                "item_order": ov.get("item_order") if isinstance(ov.get("item_order"), list) else [],
                 "default_color": ov.get("default_color"),
                 "dimensions_mm": ov.get("dimensions_mm") if isinstance(ov.get("dimensions_mm"), dict) else {},
                 "exists": True,
@@ -187,9 +193,10 @@ def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
     ]
 
     if is_product:
+        piece_note = f" — {product.get('piece_label')}" if product.get("piece_label") else ""
         lines.extend([
             "--- PRODUCT ---",
-            f"Item         : {product.get('name', '')}  [{product.get('model') or product.get('stl', '—')}]",
+            f"Item         : {product.get('name', '')}{piece_note}  [{product.get('model') or product.get('stl', '—')}]",
             f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('depth', 0):.1f} x {dims.get('height', 0):.1f} mm",
             "",
             "--- COLORS ---",

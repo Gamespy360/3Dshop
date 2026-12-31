@@ -380,7 +380,7 @@ function appendObjectMesh(obj, transform, defaultSlot, colorGroups, filamentPale
   }
 }
 
-export async function parse3MF(arrayBuffer, colorLabels = {}) {
+export async function parse3MF(arrayBuffer, colorLabels = {}, itemLabels = {}, itemOrder = []) {
   const zip = parseZipDirectory(arrayBuffer);
   const rootXml = await zip.readText('3D/3dmodel.model');
   if (!rootXml) throw new Error('3MF file is missing 3D/3dmodel.model.');
@@ -495,6 +495,8 @@ export async function parse3MF(arrayBuffer, colorLabels = {}) {
       arrays.push({ key, pos });
     }
     itemGroups.push({
+      objectId: item.objectId,
+      name: (objMeta.get(item.objectId) && objMeta.get(item.objectId).name) || '',
       ix0, iy0, iz0, ix1, iy1, iz1,
       w: ix1 - ix0,
       d: iy1 - iy0,
@@ -618,8 +620,43 @@ export async function parse3MF(arrayBuffer, colorLabels = {}) {
     part.label = colorLabels[String(part.slot)] || `Color ${idx + 1}`;
   });
 
+  // Also export individual centered items so multi-piece 3MFs (like Chess) can be inspected one by one!
+  const itemViews = itemGroups.map((g, idx) => {
+    const icx = (g.ix0 + g.ix1) * 0.5;
+    const icy = (g.iy0 + g.iy1) * 0.5;
+    const iz0 = g.iz0;
+    const parts = g.arrays.map(a => {
+      const pCopy = new Float32Array(a.pos.length);
+      for (let i = 0; i < a.pos.length; i += 3) {
+        pCopy[i] = a.pos[i] - icx;
+        pCopy[i + 1] = a.pos[i + 1] - icy;
+        pCopy[i + 2] = a.pos[i + 2] - iz0;
+      }
+      const meta = slotColors.get(a.key);
+      const matchPart = finalized.find(fp => fp.key === a.key);
+      return {
+        key: a.key,
+        slot: meta ? meta.slot : 1,
+        label: matchPart ? matchPart.label : 'Color 1',
+        defaultColor: meta ? meta.defaultColor : '#94a3b8',
+        positions: pCopy
+      };
+    }).sort((a, b) => a.slot - b.slot);
+    return {
+      id: String(g.objectId || idx + 1),
+      label: itemLabels[String(g.objectId)] || g.name || `Piece ${idx + 1}`,
+      dimensions_mm: { width: +g.w.toFixed(1), depth: +g.d.toFixed(1), height: +g.h.toFixed(1) },
+      parts
+    };
+  });
+  if (Array.isArray(itemOrder) && itemOrder.length) {
+    const rank = new Map(itemOrder.map((id, i) => [String(id), i]));
+    itemViews.sort((a, b) => (rank.has(a.id) ? rank.get(a.id) : 999) - (rank.has(b.id) ? rank.get(b.id) : 999));
+  }
+
   return {
     parts: finalized,
+    items: itemViews,
     dimensions_mm: {
       width: +(maxX - minX).toFixed(1),
       depth: +(maxY - minY).toFixed(1),

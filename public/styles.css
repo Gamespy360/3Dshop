@@ -15,8 +15,8 @@
   --ok-bg: #ecfdf5;
   --ok-border: #6ee7b7;
   --err: #dc2626;
-  --stage-a: #f1f5f9;
-  --stage-b: #e2e8f0;
+  --stage-a: #e8eef5;
+  --stage-b: #cbd5e1;
   --shadow: 0 2px 14px rgba(15, 23, 42, 0.05);
   --radius: 16px;
 }
@@ -158,10 +158,78 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 
 .product-card:hover { border-color: var(--border-strong); background: var(--surface); }
+.product-card.highlight {
+  border-color: #f472b6;
+  background: linear-gradient(135deg, #fff5f8 0%, #ffffff 70%);
+}
 .product-card.active {
   border-color: var(--primary);
   background: #eff6ff;
   box-shadow: inset 0 0 0 1px var(--primary);
+}
+.product-card.highlight.active {
+  border-color: #db2777;
+  background: linear-gradient(135deg, #ffe4ee 0%, #eff6ff 100%);
+  box-shadow: inset 0 0 0 1px #db2777, 0 4px 14px rgba(219, 39, 119, 0.14);
+}
+
+.product-meta-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.product-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #fce7f3;
+  color: #be185d;
+  border: 1px solid #f9a8d4;
+}
+
+.product-price-col {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+.product-price-note {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.piece-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.piece-picker.hidden { display: none; }
+.piece-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.piece-tab {
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 140ms, color 140ms, border-color 140ms;
+}
+.piece-tab:hover { border-color: var(--border-strong); color: var(--text); }
+.piece-tab.active {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
 }
 
 .product-card-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
