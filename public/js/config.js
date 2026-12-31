@@ -18,14 +18,11 @@ export const FALLBACK_PRICING = {
 export const FILAMENTS = [
   { name: 'Black', hex: '#1e293b' },
   { name: 'White', hex: '#f8fafc' },
-  { name: 'Red', hex: '#e11d48' },
-  { name: 'Pink', hex: '#fb7185' },
   { name: 'Blue', hex: '#2563eb' },
-  { name: 'Sky Blue', hex: '#38bdf8' },
-  { name: 'Green', hex: '#16a34a' },
   { name: 'Yellow', hex: '#fbbf24' },
-  { name: 'Orange', hex: '#f97316' },
-  { name: 'Purple', hex: '#8b5cf6' }
+  { name: 'Green', hex: '#16a34a' },
+  { name: 'Beige', hex: '#d6c2a5' },
+  { name: 'Sakura Pink', hex: '#f7b7c8' }
 ];
 
 export const FONTS = [
@@ -103,7 +100,7 @@ export const DEFAULT_STATE = {
   baseColor: '#1e293b',
   textColor: '#f8fafc',
   iconColor: '#fbbf24',
-  rimColor: '#38bdf8',
+  rimColor: '#2563eb',
   material: 'pla-matte',
   hardware: 'silver',
   qty: 1,

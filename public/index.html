@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231g" />
+  <link rel="stylesheet" href="./styles.css?v=20261231h" />
 </head>
 <body>
   <header class="topbar">
@@ -40,12 +40,11 @@
           <button type="button" data-cam="iso" class="cam-btn active">3D</button>
           <button type="button" data-cam="front" class="cam-btn">Top</button>
           <button type="button" data-cam="back" class="cam-btn">Back</button>
-          <button type="button" id="toggleXrayBtn" class="cam-btn nfc-toggle-btn" style="display:none;">Peek NFC</button>
         </div>
       </div>
     </section>
 
-    <!-- 4 Simple Vertical Steps -->
+    <!-- 3 Simple Vertical Steps -->
     <div class="steps-col">
       <!-- STEP 1: NAME & ICON -->
       <section id="step-1" class="step-card">
@@ -142,32 +141,15 @@
         </div>
 
         <div id="rimColorField" class="field hidden">
-          <span class="field-label"><span>Border Color</span><span class="field-hint" id="lblColorRim">Sky Blue</span></span>
+          <span class="field-label"><span>Border Color</span><span class="field-hint" id="lblColorRim">Blue</span></span>
           <div id="swatchesRim" class="swatch-row"></div>
         </div>
       </section>
 
-      <!-- STEP 3: NFC TAG SLOT -->
+      <!-- STEP 3: ORDER REQUEST -->
       <section id="step-3" class="step-card">
-        <div class="step-head-between">
-          <div class="step-head">
-            <span class="step-num nfc-num">3</span>
-            <div>
-              <h2 class="step-title">NFC Tag Slot</h2>
-              <p class="step-sub" id="nfcSub">Hidden pocket sealed mid-print</p>
-            </div>
-          </div>
-          <label class="switch" aria-label="Add NFC tag mid-print slot">
-            <input id="nfcToggle" type="checkbox" />
-            <span class="switch-track"></span>
-          </label>
-        </div>
-      </section>
-
-      <!-- STEP 4: ORDER REQUEST -->
-      <section id="step-4" class="step-card">
         <div class="step-head">
-          <span class="step-num">4</span>
+          <span class="step-num">3</span>
           <h2 class="step-title">Request Order</h2>
         </div>
 
@@ -195,7 +177,6 @@
 
           <div class="summary-box">
             <div class="summary-row"><span class="lbl">Colors</span><span class="val" id="sumColors">—</span></div>
-            <div class="summary-row"><span class="lbl">NFC Slot</span><span class="val" id="sumNfc">No</span></div>
             <div class="price-total-line">
               <span class="lbl-strong">Estimated Total <span class="field-hint" id="sumUnit"></span></span>
               <span class="price-big" id="sumTotal">Tk 0.00</span>
@@ -236,6 +217,6 @@
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231g"></script>
+  <script type="module" src="./js/app.js?v=20261231h"></script>
 </body>
 </html>

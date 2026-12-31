@@ -57,7 +57,6 @@ function calcPrice() {
   let unit = Number(c.base_keychain || 7.5);
   if (state.icon !== 'none') unit += Number(c.icon_addon || 0);
   if (state.rimEnabled) unit += Number(c.border_addon || 0);
-  if (state.nfc.enabled) unit += Number(c.nfc_slot_addon || 0);
 
   let discount = 0;
   const tiers = (c.bulk_discounts || []).slice().sort((a, b) => b.min_qty - a.min_qty);
@@ -214,15 +213,6 @@ function syncUI() {
   ].forEach(([id, val]) => {
     $(id).querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.hex.toLowerCase() === val.toLowerCase()));
   });
-
-  const nfcOn = state.nfc.enabled;
-  $('nfcToggle').checked = nfcOn;
-  $('step-3').classList.toggle('nfc-on', nfcOn);
-  $('toggleXrayBtn').style.display = nfcOn ? 'inline-block' : 'none';
-  if (!nfcOn && viewer.xray) {
-    viewer.xray = false;
-    $('toggleXrayBtn').classList.remove('nfc-active');
-  }
 }
 
 function scheduleRebuild(immediate = false) {
@@ -257,10 +247,6 @@ function updateReadouts(gen = latestGenerated) {
   $('iconPriceHint').textContent = pricingCfg.icon_addon > 0 ? `+${p.currency}${Number(pricingCfg.icon_addon).toFixed(2)}` : 'optional';
   $('borderPriceHint').textContent = pricingCfg.border_addon > 0 ? `raised rim · +${p.currency}${Number(pricingCfg.border_addon).toFixed(2)}` : 'raised rim · free';
 
-  $('nfcSub').textContent = L.nfcEnabled
-    ? 'Included · hidden pocket sealed inside'
-    : 'Hidden pocket sealed mid-print';
-
   const colorParts = [
     `<span class="color-dot-inline" style="background:${state.baseColor}"></span>${findFilamentName(state.baseColor)}`,
     `<span class="color-dot-inline" style="background:${state.textColor}"></span>${findFilamentName(state.textColor)}`
@@ -268,11 +254,10 @@ function updateReadouts(gen = latestGenerated) {
   if (state.icon !== 'none') colorParts.push(`<span class="color-dot-inline" style="background:${state.iconColor}"></span>${findFilamentName(state.iconColor)}`);
   if (state.rimEnabled) colorParts.push(`<span class="color-dot-inline" style="background:${state.rimColor}"></span>${findFilamentName(state.rimColor)}`);
   $('sumColors').innerHTML = colorParts.join(' · ');
-  $('sumNfc').textContent = L.nfcEnabled ? `Yes (${L.nfcSpec.presetLabel})` : 'No';
   $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
   $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
   $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
-  $('bbMeta').textContent = `${L.totalW.toFixed(0)}×${L.totalH.toFixed(0)} mm${L.nfcEnabled ? ' · NFC' : ''}`;
+  $('bbMeta').textContent = `${L.totalW.toFixed(0)}×${L.totalH.toFixed(0)} mm`;
 }
 
 function buildExportPackage(customerInfo) {
@@ -310,17 +295,7 @@ function buildExportPackage(customerInfo) {
         roundness: state.roundness,
         holePos: state.holePos,
         qty: state.qty,
-        nfc: {
-          enabled: L.nfcEnabled,
-          preset: state.nfc.preset,
-          preset_label: L.nfcSpec.presetLabel,
-          cavity_dia: L.nfcSpec.cavityDia,
-          cavity_height: L.nfcSpec.cavityHeight,
-          pause_z: L.nfcSpec.pauseZ,
-          layer_height: L.nfcSpec.layerHeight,
-          pause_layer: L.nfcSpec.pauseLayer,
-          data_note: state.nfc.dataNote
-        }
+        nfc: { enabled: false }
       },
       dimensions_mm: { width: L.totalW, height: L.totalH, depth: L.totalZ },
       colors: buildColorsMeta(),
@@ -364,7 +339,6 @@ async function handleOrderSubmit(e) {
 
 function showConfirmation(pkg, serverData) {
   const { customer, design, colors, pricing } = pkg.payload;
-  const nfc = design.nfc;
   $('confirmBody').innerHTML = `
     <div class="ok-banner">
       Thank you, <strong>${escapeHtml(customer.name)}</strong>! Your order request has been received.
@@ -374,7 +348,6 @@ function showConfirmation(pkg, serverData) {
       <div class="summary-row"><span class="lbl">Name / Phone</span><span class="val">${escapeHtml(customer.name)} · ${escapeHtml(customer.phone)}</span></div>
       <div class="summary-row"><span class="lbl">Design</span><span class="val">${escapeHtml(design.name)} (${escapeHtml(design.font_label || design.font)}) · Qty ${design.qty}</span></div>
       <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `${k}: ${m.name}`).join(', ')}</span></div>
-      ${nfc.enabled ? `<div class="summary-row"><span class="lbl">NFC Slot</span><span class="val">Yes (${escapeHtml(nfc.preset_label)})</span></div>` : ''}
       <div class="price-total-line">
         <span class="lbl-strong">Estimated Total</span>
         <span class="price-big">${escapeHtml(pricing.currency)}${Number(pricing.total_price).toFixed(2)}</span>
@@ -391,12 +364,6 @@ function bindEvents() {
       document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b === btn));
       viewer.setCameraPreset(btn.dataset.cam);
     });
-  });
-
-  $('toggleXrayBtn').addEventListener('click', () => {
-    viewer.xray = !viewer.xray;
-    $('toggleXrayBtn').classList.toggle('nfc-active', viewer.xray);
-    viewer.render();
   });
 
   $('inputName').addEventListener('input', e => { state.name = e.target.value; scheduleRebuild(false); });
@@ -418,19 +385,13 @@ function bindEvents() {
   document.querySelectorAll('[data-ipos]').forEach(b => b.addEventListener('click', () => { state.iconPos = b.dataset.ipos; syncUI(); scheduleRebuild(true); }));
   document.querySelectorAll('[data-hpos]').forEach(b => b.addEventListener('click', () => { state.holePos = b.dataset.hpos; syncUI(); scheduleRebuild(true); }));
 
-  $('nfcToggle').addEventListener('change', e => {
-    state.nfc.enabled = e.target.checked;
-    syncUI();
-    scheduleRebuild(true);
-  });
-
   $('custName').addEventListener('input', () => updateReadouts());
   $('qtySelect').addEventListener('change', e => { state.qty = +e.target.value; updateReadouts(); });
   $('orderForm').addEventListener('submit', handleOrderSubmit);
 
-  $('jumpOrderBtn').addEventListener('click', () => $('step-4').scrollIntoView({ behavior: 'smooth' }));
+  $('jumpOrderBtn').addEventListener('click', () => $('step-3').scrollIntoView({ behavior: 'smooth' }));
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('step-4'));
+    new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('step-3'));
   }
 
   $('closeConfirmBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));
