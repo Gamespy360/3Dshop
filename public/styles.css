@@ -315,6 +315,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
+.icon-mask {
+  width: 22px;
+  height: 22px;
+  display: inline-block;
+  background-color: currentColor;
+  -webkit-mask-image: var(--icon-url);
+  mask-image: var(--icon-url);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
 
 /* Color swatches */
 .swatch-row { display: flex; flex-wrap: wrap; gap: 9px; }

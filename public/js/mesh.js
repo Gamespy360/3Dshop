@@ -726,7 +726,7 @@ export function computeLayout(state) {
   const fontDef = getFontDef(state.font);
   const nameStr = (state.name || 'NAME').trim() || 'NAME';
   const subStr = (state.line2 || '').trim();
-  const hasIcon = state.icon !== 'none' && Boolean(getIconDef(state.icon).path || getIconDef(state.icon).svg);
+  const hasIcon = state.icon !== 'none' && Boolean(getIconDef(state.icon).src || getIconDef(state.icon).path || getIconDef(state.icon).svg);
   const iconS = hasIcon ? state.iconSize : 0;
 
   const mainM = measureTextMetrics(ctx, nameStr, state.fontSize * mScale, fontDef);
@@ -911,7 +911,186 @@ function makeFieldFromCanvas(w, h, drawFn) {
   return field;
 }
 
+const iconImageCache = new Map();
+const iconLoadPromises = new Map();
+
+function buildFilledSilhouetteCanvas(img) {
+  const N = 96;
+  const c = document.createElement('canvas');
+  c.width = N;
+  c.height = N;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.clearRect(0, 0, N, N);
+  ctx.drawImage(img, 2, 2, N - 4, N - 4);
+  const id = ctx.getImageData(0, 0, N, N);
+  const px = id.data;
+  const solid = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) {
+    if (px[i * 4 + 3] > 100) solid[i] = 1;
+  }
+  // Flood-fill outside transparent region so closed shapes (cloud, flower, bow, bear) become solid in base.stl
+  const outside = new Uint8Array(N * N);
+  const queue = new Int32Array(N * N);
+  let head = 0, tail = 0;
+  const push = idx => {
+    if (!solid[idx] && !outside[idx]) {
+      outside[idx] = 1;
+      queue[tail++] = idx;
+    }
+  };
+  for (let x = 0; x < N; x++) { push(x); push((N - 1) * N + x); }
+  for (let y = 0; y < N; y++) { push(y * N); push(y * N + N - 1); }
+  while (head < tail) {
+    const idx = queue[head++];
+    const x = idx % N;
+    const y = (idx - x) / N;
+    if (x > 0) push(idx - 1);
+    if (x < N - 1) push(idx + 1);
+    if (y > 0) push(idx - N);
+    if (y < N - 1) push(idx + N);
+  }
+  for (let i = 0; i < N * N; i++) {
+    if (outside[i]) {
+      px[i * 4 + 3] = 0;
+    } else {
+      px[i * 4] = 0;
+      px[i * 4 + 1] = 0;
+      px[i * 4 + 2] = 0;
+      px[i * 4 + 3] = 255;
+    }
+  }
+  ctx.putImageData(id, 0, 0);
+  // Save binary solid mask (N x N) for exact Euclidean distance-transform dilation
+  const mask = new Uint8Array(N * N);
+  for (let i = 0; i < N * N; i++) mask[i] = outside[i] ? 0 : 1;
+  return { canvas: c, mask, size: N, innerSize: N - 4, padRatio: 2 / N };
+}
+
+// Exact 1D squared Euclidean distance transform (Felzenszwalb & Huttenlocher)
+function dt1d(f, n, out, v, z) {
+  let k = 0;
+  v[0] = 0;
+  z[0] = -1e20;
+  z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let s;
+    while (true) {
+      const r = v[k];
+      s = ((f[q] + q * q) - (f[r] + r * r)) / (2 * (q - r));
+      if (s <= z[k]) {
+        k--;
+        if (k < 0) { k = 0; break; }
+      } else {
+        break;
+      }
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const r = v[k];
+    const diff = q - r;
+    out[q] = diff * diff + f[r];
+  }
+}
+
+const dilatedCache = new Map();
+
+function getDilatedIconCanvas(iconSrc, filled, rGrid) {
+  const rKey = Math.round(rGrid * 2) / 2;
+  const cacheKey = `${iconSrc}:${rKey}`;
+  if (dilatedCache.has(cacheKey)) return dilatedCache.get(cacheKey);
+  if (dilatedCache.size > 48) dilatedCache.clear();
+
+  const N = filled.size;
+  const pad = Math.max(2, Math.ceil(rKey) + 3);
+  const W = N + pad * 2;
+  const INF = 1e12;
+  const grid = new Float32Array(W * W);
+  grid.fill(INF);
+  for (let y = 0; y < N; y++) {
+    const srcOff = y * N;
+    const dstOff = (y + pad) * W + pad;
+    for (let x = 0; x < N; x++) {
+      if (filled.mask[srcOff + x]) grid[dstOff + x] = 0;
+    }
+  }
+
+  const f = new Float32Array(W);
+  const out = new Float32Array(W);
+  const v = new Int32Array(W);
+  const z = new Float32Array(W + 1);
+  // Columns
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < W; y++) f[y] = grid[y * W + x];
+    dt1d(f, W, out, v, z);
+    for (let y = 0; y < W; y++) grid[y * W + x] = out[y];
+  }
+  // Rows
+  for (let y = 0; y < W; y++) {
+    const off = y * W;
+    for (let x = 0; x < W; x++) f[x] = grid[off + x];
+    dt1d(f, W, out, v, z);
+    for (let x = 0; x < W; x++) grid[off + x] = out[x];
+  }
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = W;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(W, W);
+  const px = img.data;
+  for (let i = 0; i < W * W; i++) {
+    const d = Math.sqrt(grid[i]);
+    const a = Math.max(0, Math.min(1, rKey - d + 0.5));
+    if (a > 0) {
+      px[i * 4 + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const result = { canvas: c, worldRatio: W / filled.innerSize };
+  dilatedCache.set(cacheKey, result);
+  return result;
+}
+
+export function loadIconImage(iconDef) {
+  if (!iconDef || !iconDef.src) return Promise.resolve(null);
+  if (iconImageCache.has(iconDef.src)) return Promise.resolve(iconImageCache.get(iconDef.src));
+  if (iconLoadPromises.has(iconDef.src)) return iconLoadPromises.get(iconDef.src);
+  const p = new Promise(resolve => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      const entry = { img, filled: buildFilledSilhouetteCanvas(img) };
+      iconImageCache.set(iconDef.src, entry);
+      resolve(entry);
+    };
+    img.onerror = () => resolve(null);
+    img.src = iconDef.src;
+  });
+  iconLoadPromises.set(iconDef.src, p);
+  return p;
+}
+
+export function preloadIcons(iconsList) {
+  return Promise.all((iconsList || []).filter(i => i.src).map(loadIconImage));
+}
+
 function drawIconPath2D(ctx, iconDef, cx, cy, sizePx) {
+  if (iconDef.src) {
+    const entry = iconImageCache.get(iconDef.src);
+    if (!entry) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(entry.img, cx - sizePx / 2, cy - sizePx / 2, sizePx, sizePx);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(cx - sizePx / 2, cy - sizePx / 2);
   ctx.scale(sizePx / 24, sizePx / 24);
@@ -942,6 +1121,22 @@ function drawIconPath2D(ctx, iconDef, cx, cy, sizePx) {
 }
 
 function strokeIconPath2D(ctx, iconDef, cx, cy, sizePx, strokePx) {
+  if (iconDef.src) {
+    const entry = iconImageCache.get(iconDef.src);
+    if (!entry) return;
+    const filled = entry.filled;
+    const r = Math.max(0, strokePx * 0.5);
+    // Convert world dilation radius (px on output canvas) into filled-mask grid pixels
+    const rGrid = r * (filled.innerSize / Math.max(1, sizePx));
+    const dilated = getDilatedIconCanvas(iconDef.src, filled, rGrid);
+    const drawWorld = sizePx * dilated.worldRatio;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(dilated.canvas, cx - drawWorld / 2, cy - drawWorld / 2, drawWorld, drawWorld);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(cx - sizePx / 2, cy - sizePx / 2);
   ctx.scale(sizePx / 24, sizePx / 24);

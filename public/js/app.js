@@ -6,13 +6,16 @@ import {
   ICONS,
   SHAPES,
   findFilamentName,
-  getFontDef
+  getFontDef,
+  getIconDef
 } from './config.js';
 import {
   bytesToBase64,
   computeLayout,
   generateKeychainParts,
-  meshToBinarySTL
+  loadIconImage,
+  meshToBinarySTL,
+  preloadIcons
 } from './mesh.js';
 import { KeychainViewer3D } from './viewer3d.js';
 
@@ -110,10 +113,11 @@ async function ensureFontLoaded(fontId) {
 }
 
 function preloadAllFonts() {
-  if (!document.fonts || !document.fonts.load) return;
-  Promise.all(FONTS.map(f => document.fonts.load(`${f.weight} 32px ${f.css}`, 'Abc').catch(() => null)))
-    .then(() => ensureFontLoaded(state.font))
-    .then(() => rebuildMesh());
+  const fontJob = (document.fonts && document.fonts.load)
+    ? Promise.all(FONTS.map(f => document.fonts.load(`${f.weight} 32px ${f.css}`, 'Abc').catch(() => null)))
+        .then(() => ensureFontLoaded(state.font))
+    : Promise.resolve();
+  Promise.all([fontJob, preloadIcons(ICONS)]).then(() => rebuildMesh());
 }
 
 function renderStaticGrids() {
@@ -132,20 +136,21 @@ function renderStaticGrids() {
   });
 
   $('iconGrid').innerHTML = ICONS.map(ic => {
-    const inner = ic.path
-      ? `<path d="${ic.path}"/>`
-      : (ic.svg || `<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18L18 6" stroke="currentColor" stroke-width="2"/>`);
+    const inner = ic.src
+      ? `<span class="icon-mask" style="--icon-url:url('${ic.src}')" aria-hidden="true"></span>`
+      : `<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 18L18 6" stroke="currentColor" stroke-width="2"/></svg>`;
     return `
       <button type="button" data-icon="${ic.id}" class="opt-btn ${state.icon === ic.id ? 'active' : ''}">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">${inner}</svg>
+        ${inner}
         <span style="font-size:0.72rem;">${ic.label}</span>
       </button>`;
   }).join('');
-  $('iconGrid').addEventListener('click', e => {
+  $('iconGrid').addEventListener('click', async e => {
     const b = e.target.closest('[data-icon]');
     if (!b) return;
     state.icon = b.dataset.icon;
     syncUI();
+    await loadIconImage(getIconDef(state.icon));
     scheduleRebuild(true);
   });
 

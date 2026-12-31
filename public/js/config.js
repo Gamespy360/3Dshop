@@ -63,24 +63,23 @@ export const NFC_PRESETS = [
   { id: 'ntag27', label: 'NTAG213 NFC Sticker Tag – 27mm Round', tagDia: 27.0, tagThick: 0.8, clearance: 0.6, zClearance: 0.4 }
 ];
 
-// Normalized in 0..24 coordinate box (chunky print-friendly cute silhouettes)
+// Uploaded PNG icons from ./public/icons/ (512x512 RGBA transparent silhouettes)
 export const ICONS = [
-  { id: 'none', label: 'None', path: '' },
-  { id: 'heart', label: 'Heart', path: 'M12 20.5s-7.5-4.8-9.2-9.2C1.6 8 3.6 4.8 7 4.8c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.4 0 5.4 3.2 4.2 6.5C19.5 15.7 12 20.5 12 20.5z' },
-  { id: 'star', label: 'Star', path: 'M12 2.4l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.2l-5.8 3.1 1.1-6.5L2.6 9.2l6.5-.9z' },
-  { id: 'sparkle', label: 'Sparkle', svg: '<path d="M10.5 2.2l1.8 5.9 5.9 1.8-5.9 1.8-1.8 5.9-1.8-5.9-5.9-1.8 5.9-1.8z"/><path d="M18.2 13.5l.9 2.7 2.7.9-2.7.9-.9 2.7-.9-2.7-2.7-.9 2.7-.9z"/>' },
-  { id: 'paw', label: 'Paw', svg: '<ellipse cx="6.2" cy="10.2" rx="2.1" ry="2.6"/><ellipse cx="10.2" cy="6.2" rx="2.1" ry="2.7"/><ellipse cx="14.5" cy="6.2" rx="2.1" ry="2.7"/><ellipse cx="18.2" cy="10.2" rx="2.1" ry="2.6"/><path d="M12.2 11.2c-3.1 0-5.4 2.4-5.4 4.8 0 2 1.6 3.5 3.3 3.5.8 0 1.4-.3 2.1-.3s1.3.3 2.1.3c1.7 0 3.3-1.5 3.3-3.5 0-2.4-2.3-4.8-5.4-4.8z"/>' },
-  { id: 'cat', label: 'Cat', path: 'M4.5 5.2L9.2 8.2c.9-.3 1.8-.4 2.8-.4s1.9.1 2.8.4l4.7-3L20 12.2c0 4.8-3.6 8.3-8 8.3s-8-3.5-8-8.3z' },
-  { id: 'bunny', label: 'Bunny', svg: '<ellipse cx="8.8" cy="7.8" rx="2.5" ry="5.5"/><ellipse cx="15.2" cy="7.8" rx="2.5" ry="5.5"/><ellipse cx="12" cy="15.8" rx="6.6" ry="5.6"/>' },
-  { id: 'teddy', label: 'Bear', svg: '<circle cx="6.4" cy="7.6" r="3.4"/><circle cx="17.6" cy="7.6" r="3.4"/><ellipse cx="12" cy="14" rx="7.2" ry="6.4"/>' },
-  { id: 'bow', label: 'Bow', svg: '<path d="M12 12L4.2 6.8C2.8 8.3 2.4 10.2 2.4 12s.4 3.7 1.8 5.2z"/><path d="M12 12l7.8-5.2c1.4 1.5 1.8 3.4 1.8 5.2s-.4 3.7-1.8 5.2z"/><circle cx="12" cy="12" r="3.2"/>' },
-  { id: 'flower', label: 'Flower', svg: '<circle cx="12" cy="6.2" r="3.2"/><circle cx="17.5" cy="10.2" r="3.2"/><circle cx="15.4" cy="16.8" r="3.2"/><circle cx="8.6" cy="16.8" r="3.2"/><circle cx="6.5" cy="10.2" r="3.2"/><circle cx="12" cy="12" r="2.6"/>' },
-  { id: 'butterfly', label: 'Butterfly', svg: '<ellipse cx="7.4" cy="9.2" rx="4.6" ry="4.4"/><ellipse cx="16.6" cy="9.2" rx="4.6" ry="4.4"/><ellipse cx="8.2" cy="16.2" rx="3.4" ry="3.2"/><ellipse cx="15.8" cy="16.2" rx="3.4" ry="3.2"/><ellipse cx="12" cy="12.4" rx="1.6" ry="6.2"/>' },
-  { id: 'moon', label: 'Moon', path: 'M14.8 3.2c-5 0-9 4-9 9s4 9 9 9c1.9 0 3.7-.6 5.2-1.6-1.1.3-2.2.4-3.3.2-4-.7-6.8-4.5-6.1-8.5.5-3.2 3-5.6 6.1-6.2.6-.1 1.3-.1 1.9 0-1.1-1.2-2.4-1.9-3.8-1.9z' },
-  { id: 'cloud', label: 'Cloud', svg: '<circle cx="8.2" cy="14" r="4.4"/><circle cx="12.8" cy="10.6" r="4.8"/><circle cx="16.8" cy="14.2" r="3.9"/><path d="M8 14h9v4.4H8z"/>' },
-  { id: 'crown', label: 'Crown', path: 'M3 17.5L4.5 7l4.8 4.2L12 5.5l2.7 5.7L19.5 7 21 17.5zM4 19h16v2.2H4z' },
-  { id: 'music', label: 'Music', svg: '<path d="M9 17.5V6l11-2v11.5h-2.2V7.8l-6.6 1.2v8.5z"/><circle cx="6.8" cy="17.8" r="2.8"/><circle cx="17.8" cy="15.8" r="2.8"/>' },
-  { id: 'bolt', label: 'Bolt', path: 'M13.5 2L4.5 13h6l-1 9 10-12h-6z' }
+  { id: 'none', label: 'None', src: '' },
+  { id: 'heart', label: 'Heart', src: './icons/like.png' },
+  { id: 'star', label: 'Star', src: './icons/star.png' },
+  { id: 'sparkle', label: 'Sparkle', src: './icons/sparkler.png' },
+  { id: 'paw', label: 'Paw', src: './icons/pets.png' },
+  { id: 'bunny', label: 'Bunny', src: './icons/rabbit.png' },
+  { id: 'teddy', label: 'Bear', src: './icons/teddy-bear.png' },
+  { id: 'bow', label: 'Bow', src: './icons/bow.png' },
+  { id: 'flower', label: 'Flower', src: './icons/flower.png' },
+  { id: 'butterfly', label: 'Butterfly', src: './icons/butterfly.png' },
+  { id: 'moon', label: 'Moon', src: './icons/moon.png' },
+  { id: 'cloud', label: 'Cloud', src: './icons/cloud.png' },
+  { id: 'crown', label: 'Crown', src: './icons/crown.png' },
+  { id: 'music', label: 'Music', src: './icons/musical-note.png' },
+  { id: 'bolt', label: 'Bolt', src: './icons/lightning.png' }
 ];
 
 export const DEFAULT_STATE = {
