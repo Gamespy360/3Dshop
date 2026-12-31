@@ -68,6 +68,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: grid;
   place-items: center;
 }
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
 .brand-title { font-size: 0.96rem; font-weight: 900; letter-spacing: 0.02em; }
 
 .section-tabs {
