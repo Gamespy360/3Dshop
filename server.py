@@ -33,6 +33,7 @@ PUBLIC_DIR = ROOT_DIR / "public"
 CONFIG_PATH = ROOT_DIR / "config" / "pricing.json"
 PRODUCTS_CONFIG_PATH = ROOT_DIR / "config" / "products.json"
 PRODUCTS_DIR = PUBLIC_DIR / "products"
+THUMBNAILS_DIR = PUBLIC_DIR / "thumbnails"
 ADMIN_CONFIG_PATH = ROOT_DIR / "config" / "admin.json"
 ORDERS_DIR = Path(os.environ.get("ORDERS_DIR", str(ROOT_DIR / "orders"))).resolve()
 
@@ -134,8 +135,15 @@ def load_products() -> list[dict[str, Any]]:
             ov = overrides.get(safe_rel.lower()) or {}
             slug = re.sub(r"[^a-z0-9]+", "-", safe_rel.lower().rsplit(".", 1)[0]).strip("-")
             encoded_url = "/products/" + "/".join(quote(seg) for seg in parts)
+            prod_id = str(ov.get("id") or slug)
+            static_thumb = THUMBNAILS_DIR / f"{prod_id}.png"
+            thumb_url = (
+                f"/thumbnails/{quote(static_thumb.name)}"
+                if static_thumb.is_file()
+                else (f"/api/products/{quote(prod_id)}/thumb" if file_path.suffix.lower() == ".3mf" else "")
+            )
             item = {
-                "id": str(ov.get("id") or slug),
+                "id": prod_id,
                 "category": str(ov.get("category") or folder_cat),
                 "name": str(ov.get("name") or _clean_product_title(file_path.stem)),
                 "description": str(ov.get("description") or ""),
@@ -145,7 +153,9 @@ def load_products() -> list[dict[str, Any]]:
                 "filename": file_path.name,
                 "model_url": encoded_url,
                 "stl_url": encoded_url,
+                "thumbnail_url": thumb_url,
                 "color_labels": ov.get("color_labels") if isinstance(ov.get("color_labels"), dict) else {},
+                "locked_slots": [str(s) for s in (ov.get("locked_slots") or [])] if isinstance(ov.get("locked_slots"), list) else [],
                 "price_note": str(ov.get("price_note") or ""),
                 "badge": str(ov.get("badge") or ""),
                 "highlight": bool(ov.get("highlight")),
@@ -311,6 +321,35 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
                 items = load_products()
                 cats = sorted({p["category"] for p in items}, key=lambda c: c.lower())
                 self._send_json({"categories": cats, "products": items})
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
+        # Auto-extract embedded thumbnail PNG for any newly added .3mf product
+        if path.startswith("/api/products/") and path.endswith("/thumb"):
+            pid = path[len("/api/products/"):-len("/thumb")].strip("/")
+            match = next((p for p in load_products() if p["id"] == pid), None)
+            if not match:
+                self._send_json({"error": "Product not found"}, status=404)
+                return
+            model_path = (PRODUCTS_DIR / match["model"]).resolve()
+            if PRODUCTS_DIR.resolve() not in model_path.parents or model_path.suffix.lower() != ".3mf" or not model_path.is_file():
+                self._send_json({"error": "Thumbnail not available"}, status=404)
+                return
+            try:
+                with zipfile.ZipFile(model_path) as zf:
+                    names = set(zf.namelist())
+                    pick = next((n for n in ("Auxiliaries/.thumbnails/thumbnail_3mf.png", "Metadata/plate_1.png") if n in names), None)
+                    if not pick:
+                        self._send_json({"error": "No thumbnail in 3MF"}, status=404)
+                        return
+                    data = zf.read(pick)
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.end_headers()
+                self.wfile.write(data)
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
             return

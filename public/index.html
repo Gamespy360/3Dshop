@@ -3,31 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>THE 3D SHOP — Custom Keychains &amp; 3D Prints</title>
-  <link rel="icon" type="image/png" href="./logo.png?v=20261231n" />
-  <link rel="apple-touch-icon" href="./logo.png?v=20261231n" />
+  <title>THE 3D SHOP — 3D Prints &amp; Custom Keychains</title>
+  <link rel="icon" type="image/png" href="./logo.png?v=20261231o" />
+  <link rel="apple-touch-icon" href="./logo.png?v=20261231o" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231n" />
+  <link rel="stylesheet" href="./styles.css?v=20261231o" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <img src="./logo.png?v=20261231m" alt="THE 3D SHOP logo" class="brand-logo" />
+      <button type="button" id="brandHomeBtn" class="brand brand-btn" aria-label="Go to THE 3D SHOP homepage">
+        <img src="./logo.png?v=20261231o" alt="THE 3D SHOP logo" class="brand-logo" />
         <span class="brand-title">THE 3D SHOP</span>
-      </div>
+      </button>
 
-      <nav class="section-tabs" aria-label="Shop sections">
-        <button type="button" data-section="keychains" class="section-tab active">Keychains</button>
-        <button type="button" data-section="products" class="section-tab">3D Printed Products</button>
+      <nav class="section-tabs" aria-label="Shop navigation">
+        <button type="button" data-nav="home" class="section-tab active">Products</button>
+        <button type="button" data-nav="keychains" class="section-tab">Keychains</button>
       </nav>
     </div>
   </header>
 
-  <main class="shell">
-    <!-- Shared Live 3D Preview -->
+  <!-- VIEW 1: PRODUCTS HOMEPAGE (Thumbnail Card Gallery) -->
+  <main id="shopHome" class="shop-home">
+    <section class="shop-hero">
+      <div>
+        <h1 class="shop-heading">3D Printed Products</h1>
+        <p class="shop-sub">Tap any product to preview in 3D, customize colors, and request an order.</p>
+      </div>
+      <button type="button" id="heroKeychainBtn" class="hero-cta">Custom Keychain →</button>
+    </section>
+
+    <div id="categoryTabs" class="cat-tabs" aria-label="Product categories"></div>
+    <div id="productGrid" class="shop-grid"></div>
+  </main>
+
+  <!-- VIEW 2 & 3: PRODUCT 3D CUSTOMIZER OR CUSTOM KEYCHAIN STUDIO -->
+  <main id="customizerView" class="shell hidden">
+    <div id="backToShopBar" class="back-bar hidden">
+      <button type="button" id="backToShopBtn" class="back-btn">← Back to Products</button>
+      <div class="back-title-wrap">
+        <span id="detailTitle" class="back-title">Product</span>
+        <span id="detailPrice" class="back-price">Tk 0.00</span>
+      </div>
+    </div>
+
+    <!-- Shared Live 3D Preview (Sticky on Android/Mobile & Desktop) -->
     <section class="preview-col" aria-label="3D Preview">
       <div class="preview-card">
         <div class="stage-wrap">
@@ -46,8 +69,8 @@
     </section>
 
     <div class="steps-col">
-      <!-- SECTION 1: CUSTOM KEYCHAINS -->
-      <div id="keychainSection" class="section-stack">
+      <!-- KEYCHAIN CUSTOMIZER STEPS -->
+      <div id="keychainSection" class="section-stack hidden">
         <!-- STEP 1: NAME & ICON -->
         <section id="step-1" class="step-card">
           <div class="step-head">
@@ -149,24 +172,16 @@
         </section>
       </div>
 
-      <!-- SECTION 2: 3D PRINTED PRODUCTS -->
-      <div id="productsSection" class="section-stack hidden">
+      <!-- PRODUCT DETAIL CUSTOMIZER -->
+      <div id="productDetailSection" class="section-stack hidden">
         <section class="step-card">
           <div class="step-head">
             <span class="step-num">1</span>
-            <h2 class="step-title">Choose a Product</h2>
-          </div>
-          <div id="categoryTabs" class="cat-tabs" aria-label="Product categories"></div>
-          <div id="productGrid" class="product-grid"></div>
-        </section>
-
-        <section class="step-card">
-          <div class="step-head">
-            <span class="step-num">2</span>
             <h2 class="step-title">Preview &amp; Colors</h2>
           </div>
+          <p id="detailDesc" class="step-sub"></p>
           <div id="piecePicker" class="piece-picker hidden">
-            <span class="field-label"><span>Piece View</span><span class="field-hint" id="pieceHint">Tap to inspect each piece</span></span>
+            <span class="field-label"><span>Piece View</span><span class="field-hint">Tap to inspect each piece</span></span>
             <div id="pieceTabs" class="piece-tabs"></div>
           </div>
           <div id="productColorPickers" class="field-group">
@@ -175,10 +190,10 @@
         </section>
       </div>
 
-      <!-- SHARED STEP 3: ORDER REQUEST -->
+      <!-- SHARED ORDER REQUEST FORM -->
       <section id="orderStep" class="step-card">
         <div class="step-head">
-          <span class="step-num">3</span>
+          <span class="step-num" id="orderStepNum">2</span>
           <h2 class="step-title">Request Order</h2>
         </div>
 
@@ -205,7 +220,7 @@
           </div>
 
           <div class="summary-box">
-            <div class="summary-row"><span class="lbl" id="sumItemLabel">Item</span><span class="val" id="sumItem">Custom Keychain</span></div>
+            <div class="summary-row"><span class="lbl" id="sumItemLabel">Item</span><span class="val" id="sumItem">—</span></div>
             <div class="summary-row"><span class="lbl">Colors</span><span class="val" id="sumColors">—</span></div>
             <div class="price-total-line">
               <span class="lbl-strong">Estimated Total <span class="field-hint" id="sumUnit"></span></span>
@@ -220,8 +235,8 @@
     </div>
   </main>
 
-  <!-- Mobile Sticky Bottom Bar -->
-  <div id="bottomBar" class="bottom-bar">
+  <!-- Mobile Sticky Bottom Bar (shown only inside Product / Keychain customizer) -->
+  <div id="bottomBar" class="bottom-bar hidden-bar">
     <div class="bottom-bar-inner">
       <div>
         <div class="bb-price" id="bbPrice">Tk 0.00</div>
@@ -247,6 +262,6 @@
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231n"></script>
+  <script type="module" src="./js/app.js?v=20261231o"></script>
 </body>
 </html>

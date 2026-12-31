@@ -23,16 +23,15 @@ import { parseSTL } from './stl_loader.js';
 import { parse3MF } from './threemf_loader.js';
 import { KeychainViewer3D } from './viewer3d.js';
 
-let activeSection = 'keychains'; // 'keychains' | 'products'
+let activeView = 'home'; // 'home' | 'product' | 'keychains'
 let activeCategory = 'All';
 let state = structuredClone(DEFAULT_STATE);
 let pricingCfg = structuredClone(FALLBACK_PRICING);
 let products = structuredClone(FALLBACK_PRODUCTS);
 let selectedProductId = products[0]?.id || '';
-// Per-product selected filament hexes keyed by part.key (e.g. { slot_1: '#d6c2a5', slot_3: '#f8fafc' })
 const productPartColors = new Map();
 const selectedProductPieces = new Map(); // prodId -> 'all' | item.id
-const modelCache = new Map(); // model_url -> { parts, items, dimensions_mm }
+const modelCache = new Map();
 let productLoadSeq = 0;
 
 let latestGenerated = null;
@@ -51,16 +50,6 @@ function toast(msg, isErr = false) {
   setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 180ms'; setTimeout(() => el.remove(), 200); }, 2400);
 }
 
-function sanitizeFolderName(name) {
-  const cleaned = (name || '').trim().replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-  return (cleaned || 'Customer').slice(0, 42);
-}
-
-function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -69,22 +58,9 @@ function getSelectedProduct() {
   return products.find(p => p.id === selectedProductId) || products[0] || null;
 }
 
-function getSelectedProductColorMap(prod, model) {
-  if (!prod || !model) return {};
-  let map = productPartColors.get(prod.id);
-  if (!map) {
-    map = {};
-    for (const part of model.parts) {
-      map[part.key] = findNearestFilamentHex(part.defaultColor);
-    }
-    productPartColors.set(prod.id, map);
-  }
-  return map;
-}
-
 function getSelectedPiece(prod, model) {
   if (!prod || !prod.selectable_items || !model || !Array.isArray(model.items) || model.items.length < 2) {
-    return null; // view whole model
+    return null;
   }
   const pid = selectedProductPieces.get(prod.id) || 'all';
   if (pid === 'all') return null;
@@ -111,17 +87,35 @@ function getActiveProductDisplay(prod, model) {
   };
 }
 
+function isSlotLocked(prod, slot) {
+  if (!prod || !Array.isArray(prod.locked_slots)) return false;
+  return prod.locked_slots.map(String).includes(String(slot));
+}
+
+function getSelectedProductColorMap(prod, model) {
+  if (!prod || !model) return {};
+  let map = productPartColors.get(prod.id);
+  if (!map) {
+    map = {};
+    for (const part of model.parts) {
+      map[part.key] = findNearestFilamentHex(part.defaultColor);
+    }
+    productPartColors.set(prod.id, map);
+  }
+  return map;
+}
+
 function calcPrice() {
   const c = pricingCfg;
   const cur = c.currency_symbol || 'Tk ';
   let unit = 0;
 
-  if (activeSection === 'products') {
+  if (activeView === 'product') {
     const prod = getSelectedProduct();
     unit = Number(prod?.price || 0);
     if (prod && prod.selectable_items && latestProductModel && latestProductModel.items?.length > 1) {
       const piece = getSelectedPiece(prod, latestProductModel);
-      if (!piece) unit *= latestProductModel.items.length; // All 6 pieces * 150 tk
+      if (!piece) unit *= latestProductModel.items.length;
     }
   } else {
     unit = Number(c.base_keychain || 7.5);
@@ -165,7 +159,7 @@ async function connectServer() {
         }
       }
     }
-  } catch { /* fallback defaults remain active */ }
+  } catch { /* fallback defaults stay active */ }
   renderQtyOptions();
   renderCategoryTabs();
   renderProductsGrid();
@@ -214,24 +208,25 @@ function renderProductsGrid() {
     return;
   }
   $('productGrid').innerHTML = list.map(p => {
-    const dims = p.dimensions_mm || {};
-    const dimText = (dims.width && dims.depth && dims.height)
-      ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
-      : '';
+    const thumb = p.thumbnail_url || `/api/products/${encodeURIComponent(p.id)}/thumb`;
+    const isLineThumb = p.id === 'quran-bookmark';
     return `
-      <button type="button" data-product="${escapeHtml(p.id)}" class="product-card ${p.highlight ? 'highlight' : ''} ${p.id === selectedProductId ? 'active' : ''}">
-        <div class="product-card-body">
-          <div class="product-meta-row">
-            ${p.category ? `<span class="product-cat">${escapeHtml(p.category)}</span>` : ''}
-            ${p.badge ? `<span class="product-badge">${escapeHtml(p.badge)}</span>` : ''}
-          </div>
-          <div class="product-name">${escapeHtml(p.name)}</div>
-          ${p.description ? `<div class="product-desc">${escapeHtml(p.description)}</div>` : ''}
-          <div class="product-dims">${dimText ? `${escapeHtml(dimText)} · ` : ''}3D color preview</div>
+      <button type="button" data-product="${escapeHtml(p.id)}" class="shop-card ${p.highlight ? 'highlight' : ''}">
+        <div class="shop-thumb-wrap">
+          <img src="${escapeHtml(thumb)}" alt="${escapeHtml(p.name)}" class="shop-thumb ${isLineThumb ? 'contain' : ''}" loading="lazy" />
+          ${p.badge ? `<span class="shop-thumb-badge">${escapeHtml(p.badge)}</span>` : ''}
         </div>
-        <div class="product-price-col">
-          <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
-          ${p.price_note ? `<div class="product-price-note">${escapeHtml(p.price_note)}</div>` : ''}
+        <div class="shop-card-info">
+          ${p.category ? `<span class="product-cat">${escapeHtml(p.category)}</span>` : ''}
+          <div class="shop-card-title">${escapeHtml(p.name)}</div>
+          ${p.description ? `<div class="shop-card-desc">${escapeHtml(p.description)}</div>` : ''}
+          <div class="shop-card-foot">
+            <div>
+              <span class="shop-card-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(0)}</span>
+              ${p.price_note ? `<span class="shop-card-note">${escapeHtml(p.price_note)}</span>` : ''}
+            </div>
+            <span class="shop-card-cta">3D View →</span>
+          </div>
         </div>
       </button>`;
   }).join('');
@@ -267,14 +262,28 @@ function renderProductColorPickers() {
   const colorMap = getSelectedProductColorMap(prod, model);
   root.innerHTML = model.parts.map(part => {
     const selectedHex = (colorMap[part.key] || findNearestFilamentHex(part.defaultColor)).toLowerCase();
+    const locked = isSlotLocked(prod, part.slot);
+    if (locked) {
+      return `
+        <div class="field" data-color-group="${escapeHtml(part.key)}" data-locked="true">
+          <span class="field-label">
+            <span>${escapeHtml(part.label)}</span>
+            <span class="field-hint">Fixed</span>
+          </span>
+          <div class="locked-color-pill">
+            <span class="color-dot-inline" style="background:${selectedHex}"></span>
+            <span>${escapeHtml(findFilamentName(selectedHex))} (cannot be changed)</span>
+          </div>
+        </div>`;
+    }
     return `
-      <div class="field" data-color-group="${escapeHtml(part.key)}">
+      <div class="field" data-color-group="${escapeHtml(part.key)}" data-locked="false">
         <span class="field-label">
           <span>${escapeHtml(part.label)}</span>
           <span class="field-hint">${escapeHtml(findFilamentName(selectedHex))}</span>
         </span>
         <div class="swatch-row">
-          ${FILAMENTS.map(f => `<button type="button" class="swatch ${f.hex.toLowerCase() === selectedHex ? 'active' : ''}" data-pkey="${escapeHtml(part.key)}" data-hex="${f.hex}" title="${escapeHtml(f.name)}" aria-label="${escapeHtml(part.label)} ${escapeHtml(f.name)}" style="background:${f.hex}"></button>`).join('')}
+          ${FILAMENTS.map(f => `<button type="button" class="swatch ${f.hex.toLowerCase() === selectedHex ? 'active' : ''}" data-pkey="${escapeHtml(part.key)}" data-slot="${escapeHtml(part.slot)}" data-hex="${f.hex}" title="${escapeHtml(f.name)}" aria-label="${escapeHtml(part.label)} ${escapeHtml(f.name)}" style="background:${f.hex}"></button>`).join('')}
         </div>
       </div>`;
   }).join('');
@@ -294,7 +303,7 @@ function preloadAllFonts() {
         .then(() => ensureFontLoaded(state.font))
     : Promise.resolve();
   Promise.all([fontJob, preloadIcons(ICONS)]).then(() => {
-    if (activeSection === 'keychains') rebuildMesh();
+    if (activeView === 'keychains') rebuildMesh();
   });
 }
 
@@ -342,16 +351,12 @@ function renderStaticGrids() {
     scheduleRebuild(true);
   });
 
-  $('categoryTabs').addEventListener('click', async e => {
+  $('categoryTabs').addEventListener('click', e => {
     const b = e.target.closest('[data-category]');
     if (!b) return;
     activeCategory = b.dataset.category;
     renderCategoryTabs();
-    const visible = getVisibleProducts();
-    const needReload = visible.length && !visible.some(p => p.id === selectedProductId);
-    if (needReload) selectedProductId = visible[0].id;
     renderProductsGrid();
-    if (needReload) await loadSelectedProduct3D(true);
   });
 
   $('productGrid').addEventListener('click', async e => {
@@ -360,8 +365,9 @@ function renderStaticGrids() {
     const prod = products.find(p => p.id === b.dataset.product);
     if (!prod) return;
     selectedProductId = prod.id;
-    syncUI();
-    await loadSelectedProduct3D(true);
+    state.qty = 1;
+    $('qtySelect').value = '1';
+    await openView('product');
   });
 
   $('pieceTabs').addEventListener('click', e => {
@@ -383,6 +389,7 @@ function renderStaticGrids() {
     if (!b) return;
     const prod = getSelectedProduct();
     if (!prod || !latestProductModel) return;
+    if (isSlotLocked(prod, b.dataset.slot)) return;
     const colorMap = getSelectedProductColorMap(prod, latestProductModel);
     colorMap[b.dataset.pkey] = b.dataset.hex;
     viewer.updatePartColor(b.dataset.pkey, b.dataset.hex);
@@ -413,11 +420,32 @@ function renderStaticGrids() {
 }
 
 function syncUI() {
-  document.querySelectorAll('[data-section]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.section === activeSection);
+  document.querySelectorAll('[data-nav]').forEach(btn => {
+    const isHomeNav = btn.dataset.nav === 'home' && (activeView === 'home' || activeView === 'product');
+    const isKeyNav = btn.dataset.nav === 'keychains' && activeView === 'keychains';
+    btn.classList.toggle('active', isHomeNav || isKeyNav);
   });
-  $('keychainSection').classList.toggle('hidden', activeSection !== 'keychains');
-  $('productsSection').classList.toggle('hidden', activeSection !== 'products');
+
+  $('shopHome').classList.toggle('hidden', activeView !== 'home');
+  $('customizerView').classList.toggle('hidden', activeView === 'home');
+  $('backToShopBar').classList.toggle('hidden', activeView !== 'product');
+  $('keychainSection').classList.toggle('hidden', activeView !== 'keychains');
+  $('productDetailSection').classList.toggle('hidden', activeView !== 'product');
+  $('orderStepNum').textContent = activeView === 'keychains' ? '3' : '2';
+
+  if (activeView === 'home') {
+    $('bottomBar').classList.add('hidden-bar');
+  } else {
+    $('bottomBar').classList.remove('hidden-bar');
+  }
+
+  const prod = getSelectedProduct();
+  if (prod) {
+    const cur = pricingCfg.currency_symbol || 'Tk ';
+    $('detailTitle').textContent = prod.name;
+    $('detailPrice').textContent = `${cur}${Number(prod.price || 0).toFixed(0)}${prod.price_note ? ` ${prod.price_note}` : ''}`;
+    $('detailDesc').textContent = prod.description || '';
+  }
 
   const hasIcon = state.icon !== 'none';
   $('iconPosField').classList.toggle('hidden', !hasIcon);
@@ -435,7 +463,6 @@ function syncUI() {
   $('roundnessSlider').value = String(state.roundness);
   $('roundnessVal').textContent = `${state.roundness}%`;
   document.querySelectorAll('[data-hpos]').forEach(b => b.classList.toggle('active', b.dataset.hpos === state.holePos));
-  document.querySelectorAll('[data-product]').forEach(b => b.classList.toggle('active', b.dataset.product === selectedProductId));
 
   $('lblColorBase').textContent = findFilamentName(state.baseColor);
   $('lblColorText').textContent = findFilamentName(state.textColor);
@@ -451,15 +478,34 @@ function syncUI() {
   });
 }
 
+async function openView(nextView) {
+  activeView = nextView;
+  syncUI();
+  updateReadouts();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (activeView === 'product') {
+    requestAnimationFrame(() => viewer.resize());
+    await loadSelectedProduct3D(true);
+    document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'iso'));
+  } else if (activeView === 'keychains') {
+    requestAnimationFrame(() => {
+      viewer.resize();
+      viewer.setCameraPreset('iso');
+      rebuildMesh();
+    });
+    document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'iso'));
+  }
+}
+
 function scheduleRebuild(immediate = false) {
   updateReadouts();
-  if (activeSection !== 'keychains') return;
+  if (activeView !== 'keychains') return;
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => rebuildMesh(), immediate ? 30 : 120);
 }
 
 function rebuildMesh() {
-  if (activeSection !== 'keychains') return;
+  if (activeView !== 'keychains') return;
   $('stageBusy').classList.add('show');
   requestAnimationFrame(() => {
     try {
@@ -505,6 +551,7 @@ async function loadSelectedProduct3D(refit = true) {
         const stl = parseSTL(buf);
         parsed = {
           dimensions_mm: stl.dimensions_mm,
+          items: [],
           parts: [{
             key: 'slot_1',
             slot: 1,
@@ -521,7 +568,7 @@ async function loadSelectedProduct3D(refit = true) {
     const colorMap = getSelectedProductColorMap(prod, parsed);
     const disp = getActiveProductDisplay(prod, parsed);
     const viewParts = disp.parts.map(p => ({ ...p, color: colorMap[p.key] }));
-    if (activeSection === 'products') {
+    if (activeView === 'product') {
       viewer.setMultiPartMesh(viewParts, disp.dimensions_mm, { refit });
     }
     renderProductColorPickers();
@@ -538,24 +585,10 @@ async function loadSelectedProduct3D(refit = true) {
   }
 }
 
-async function switchSection(next) {
-  if (next === activeSection) return;
-  activeSection = next;
-  syncUI();
-  updateReadouts();
-  if (activeSection === 'products') {
-    await loadSelectedProduct3D(true);
-  } else {
-    viewer.setCameraPreset('iso');
-    rebuildMesh();
-  }
-  document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'iso'));
-}
-
 function updateReadouts(gen = latestGenerated) {
   const p = calcPrice();
 
-  if (activeSection === 'products') {
+  if (activeView === 'product') {
     const prod = getSelectedProduct();
     const model = latestProductModel;
     const disp = getActiveProductDisplay(prod, model);
@@ -607,7 +640,6 @@ function buildKeychainExportPackage(customerInfo) {
   const highGen = generateKeychainParts(state, { highRes: true });
   const L = highGen.layout;
   const p = calcPrice();
-  const folderName = `${sanitizeFolderName(customerInfo.name)}_${todayStr()}`;
 
   const stlBytes = {};
   if (highGen.parts.base.length) stlBytes['base.stl'] = meshToBinarySTL(highGen.parts.base, `THE 3D SHOP Base ${L.nameStr}`);
@@ -617,7 +649,6 @@ function buildKeychainExportPackage(customerInfo) {
   if (highGen.parts.combined_all.length) stlBytes['combined_all.stl'] = meshToBinarySTL(highGen.parts.combined_all, `THE 3D SHOP Combined ${L.nameStr}`);
 
   return {
-    folderName,
     stlBytes,
     previewPng: viewer.capturePNG(),
     payload: {
@@ -701,7 +732,7 @@ async function handleOrderSubmit(e) {
     const customerInfo = { name, phone, notes: $('custNotes').value.trim() };
 
     let payload;
-    if (activeSection === 'products') {
+    if (activeView === 'product') {
       payload = buildProductOrderPayload(customerInfo);
     } else {
       const pkg = buildKeychainExportPackage(customerInfo);
@@ -754,8 +785,12 @@ function showConfirmation(payload, serverData) {
 }
 
 function bindEvents() {
-  document.querySelectorAll('[data-section]').forEach(btn => {
-    btn.addEventListener('click', () => switchSection(btn.dataset.section));
+  $('brandHomeBtn').addEventListener('click', () => openView('home'));
+  $('backToShopBtn').addEventListener('click', () => openView('home'));
+  $('heroKeychainBtn').addEventListener('click', () => openView('keychains'));
+
+  document.querySelectorAll('[data-nav]').forEach(btn => {
+    btn.addEventListener('click', () => openView(btn.dataset.nav));
   });
 
   document.querySelectorAll('[data-cam]').forEach(btn => {
@@ -790,19 +825,21 @@ function bindEvents() {
 
   $('jumpOrderBtn').addEventListener('click', () => $('orderStep').scrollIntoView({ behavior: 'smooth' }));
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('orderStep'));
+    new IntersectionObserver(entries => {
+      if (activeView === 'home') { $('bottomBar').classList.add('hidden-bar'); return; }
+      $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting);
+    }, { threshold: 0.15 }).observe($('orderStep'));
   }
 
   $('closeConfirmBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));
   $('confirmDoneBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));
   $('confirmModal').addEventListener('click', e => { if (e.target === $('confirmModal')) $('confirmModal').classList.add('hidden'); });
 
-  window.addEventListener('resize', () => viewer.resize());
+  window.addEventListener('resize', () => { if (activeView !== 'home') viewer.resize(); });
 }
 
 renderStaticGrids();
 syncUI();
 bindEvents();
 connectServer();
-rebuildMesh();
 preloadAllFonts();

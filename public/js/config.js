@@ -95,6 +95,7 @@ export const FALLBACK_PRODUCTS = [
     highlight: true,
     model: 'Bookmarks/Cat+Bookmark.3mf',
     model_url: '/products/Bookmarks/Cat%2BBookmark.3mf',
+    thumbnail_url: './thumbnails/cat-bookmark.png',
     color_labels: { '2': 'Bookmark Body', '3': 'Cat Face & Paws' }
   },
   {
@@ -105,17 +106,20 @@ export const FALLBACK_PRODUCTS = [
     price: 100.00,
     model: 'Bookmarks/Quran BookMark.3mf',
     model_url: '/products/Bookmarks/Quran%20BookMark.3mf',
-    color_labels: {}
+    thumbnail_url: './thumbnails/quran-bookmark.png',
+    color_labels: { '1': 'Bookmark Color' }
   },
   {
     id: 'bookmarks-snoopyv2',
     category: 'Bookmarks',
     name: 'Snoopy Bookmark',
-    description: 'Cute multi-color Snoopy holding a book.',
+    description: 'Cute Snoopy holding a book — customize the book color.',
     price: 130.00,
+    locked_slots: ['1', '2'],
     model: 'Bookmarks/SnoopyV2.3mf',
     model_url: '/products/Bookmarks/SnoopyV2.3mf',
-    color_labels: { '1': 'Outline & Base', '2': 'Snoopy Body', '3': 'Book Accent' }
+    thumbnail_url: './thumbnails/snoopy-bookmark.png',
+    color_labels: { '1': 'Outline & Base', '2': 'Snoopy Body', '3': 'Book Color' }
   },
   {
     id: 'bookmarks-mandala-jewellery-box',
@@ -125,6 +129,7 @@ export const FALLBACK_PRODUCTS = [
     price: 350.00,
     model: 'Bookmarks/Mandala Jewellery Box.3mf',
     model_url: '/products/Bookmarks/Mandala%20Jewellery%20Box.3mf',
+    thumbnail_url: './thumbnails/mandala-jewellery-box.png',
     color_labels: { '1': 'Box & Mandala', '3': 'Lid Base' }
   },
   {
@@ -139,6 +144,7 @@ export const FALLBACK_PRODUCTS = [
     item_order: ['2', '12', '6', '4', '10', '8'],
     model: 'Chess/Classic+Staunton+Chess+Set.3mf',
     model_url: '/products/Chess/Classic%2BStaunton%2BChess%2BSet.3mf',
+    thumbnail_url: './thumbnails/classic-staunton-chess-set.png',
     color_labels: { '1': 'Piece Color' }
   },
   {
@@ -149,6 +155,7 @@ export const FALLBACK_PRODUCTS = [
     price: 300.00,
     model: 'Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf',
     model_url: '/products/Jewellery%20Box/Jewelry%2Bbox%2Borganizer%2B-%2BButterfly%2B3mf.3mf',
+    thumbnail_url: './thumbnails/butterfly-jewellery-box.png',
     color_labels: { '1': 'Lid Base', '2': 'Box & Butterfly' }
   }
 ];

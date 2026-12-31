@@ -21,12 +21,13 @@
       "id": "snoopy-bookmark",
       "model": "Bookmarks/SnoopyV2.3mf",
       "name": "Snoopy Bookmark",
-      "description": "Cute multi-color Snoopy holding a book.",
+      "description": "Cute Snoopy holding a book — customize the book color.",
       "price": 130.00,
+      "locked_slots": ["1", "2"],
       "color_labels": {
         "1": "Outline & Base",
         "2": "Snoopy Body",
-        "3": "Book Accent"
+        "3": "Book Color"
       }
     },
     {
