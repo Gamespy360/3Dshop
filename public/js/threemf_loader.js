@@ -431,7 +431,7 @@ export async function parse3MF(arrayBuffer, colorLabels = {}) {
     if (oid) items.push({ objectId: oid, transform: parseTransform(getAttr(im[1], 'transform')) });
   }
 
-  async function walkObject(objectId, modelPath, accTransform, inheritedSlot, parentMeta) {
+  async function walkObject(objectId, modelPath, accTransform, inheritedSlot, parentMeta, targetBuckets) {
     let obj;
     let colorGroups = rootColorGroups;
     if (modelPath) {
@@ -454,60 +454,163 @@ export async function parse3MF(arrayBuffer, colorLabels = {}) {
     }
 
     if (obj.hasMesh) {
-      appendObjectMesh(obj, accTransform, slot || 1, colorGroups, filamentPalette, slotBuckets, slotColors);
+      appendObjectMesh(obj, accTransform, slot || 1, colorGroups, filamentPalette, targetBuckets, slotColors);
     }
     for (const comp of obj.components) {
       const nextT = mulTransform(comp.transform, accTransform);
-      await walkObject(comp.objectId, comp.path || modelPath, nextT, slot, myMeta || parentMeta);
+      await walkObject(comp.objectId, comp.path || modelPath, nextT, slot, myMeta || parentMeta, targetBuckets);
     }
   }
 
+  // Gather geometry per build item so multi-plate Bambu models can be auto-packed side-by-side!
+  const itemGroups = [];
   for (const item of items) {
+    const iBuckets = new Map();
     const meta = objMeta.get(item.objectId);
-    await walkObject(item.objectId, null, item.transform, meta ? meta.extruder : 1, meta);
+    const shouldFlipX = item.transform[8] < 0; // face-down on bed (e.g. SnoopyV2) -> flip right-side-up
+    await walkObject(item.objectId, null, item.transform, meta ? meta.extruder : 1, meta, iBuckets);
+    if (iBuckets.size === 0) continue;
+
+    let ix0 = Infinity, iy0 = Infinity, iz0 = Infinity;
+    let ix1 = -Infinity, iy1 = -Infinity, iz1 = -Infinity;
+    const arrays = [];
+    for (const [key, bucket] of iBuckets.entries()) {
+      const pos = bucket.toFloat32Array();
+      if (shouldFlipX) {
+        // Proper rigid 180-deg rotation around X axis keeps outward normals intact
+        for (let i = 0; i < pos.length; i += 3) {
+          pos[i + 1] = -pos[i + 1];
+          pos[i + 2] = -pos[i + 2];
+        }
+      }
+      for (let i = 0; i < pos.length; i += 3) {
+        const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+        if (x < ix0) ix0 = x;
+        if (x > ix1) ix1 = x;
+        if (y < iy0) iy0 = y;
+        if (y > iy1) iy1 = y;
+        if (z < iz0) iz0 = z;
+        if (z > iz1) iz1 = z;
+      }
+      arrays.push({ key, pos });
+    }
+    itemGroups.push({
+      ix0, iy0, iz0, ix1, iy1, iz1,
+      w: ix1 - ix0,
+      d: iy1 - iy0,
+      h: iz1 - iz0,
+      arrays
+    });
   }
 
   // Fallback if no <build><item> entries exist
-  if (slotBuckets.size === 0) {
+  if (itemGroups.length === 0) {
+    const iBuckets = new Map();
     for (const obj of rootObjects.values()) {
       if (obj.hasMesh) {
-        appendObjectMesh(obj, parseTransform(null), 1, rootColorGroups, filamentPalette, slotBuckets, slotColors);
+        appendObjectMesh(obj, parseTransform(null), 1, rootColorGroups, filamentPalette, iBuckets, slotColors);
+      }
+    }
+    if (iBuckets.size > 0) {
+      let ix0 = Infinity, iy0 = Infinity, iz0 = Infinity;
+      let ix1 = -Infinity, iy1 = -Infinity, iz1 = -Infinity;
+      const arrays = [];
+      for (const [key, bucket] of iBuckets.entries()) {
+        const pos = bucket.toFloat32Array();
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+          if (x < ix0) ix0 = x;
+          if (x > ix1) ix1 = x;
+          if (y < iy0) iy0 = y;
+          if (y > iy1) iy1 = y;
+          if (z < iz0) iz0 = z;
+          if (z > iz1) iz1 = z;
+        }
+        arrays.push({ key, pos });
+      }
+      itemGroups.push({ ix0, iy0, iz0, ix1, iy1, iz1, w: ix1 - ix0, d: iy1 - iy0, h: iz1 - iz0, arrays });
+    }
+  }
+
+  if (itemGroups.length === 0) {
+    throw new Error('3MF file contains no printable mesh triangles.');
+  }
+
+  // Auto-pack multi-plate items if they are scattered across multiple Bambu build plates (>25 mm apart)
+  if (itemGroups.length > 1) {
+    const rawSpanX = Math.max(...itemGroups.map(g => g.ix1)) - Math.min(...itemGroups.map(g => g.ix0));
+    const rawSpanY = Math.max(...itemGroups.map(g => g.iy1)) - Math.min(...itemGroups.map(g => g.iy0));
+    const sumW = itemGroups.reduce((s, g) => s + g.w, 0);
+    const maxD = Math.max(...itemGroups.map(g => g.d));
+    const maxW = Math.max(...itemGroups.map(g => g.w));
+    const scattered = rawSpanX > sumW + 30 || rawSpanY > maxD * 1.8 + 30;
+    if (scattered) {
+      const gap = Math.max(6, Math.min(14, maxW * 0.14));
+      const cols = itemGroups.length <= 3 ? itemGroups.length : Math.ceil(Math.sqrt(itemGroups.length * 1.4));
+      const rows = [];
+      for (let i = 0; i < itemGroups.length; i += cols) rows.push(itemGroups.slice(i, i + cols));
+      let curY = 0;
+      for (let r = rows.length - 1; r >= 0; r--) {
+        const row = rows[r];
+        const rowW = row.reduce((s, g) => s + g.w, 0) + gap * (row.length - 1);
+        const rowD = Math.max(...row.map(g => g.d));
+        let curX = -rowW / 2;
+        for (const g of row) {
+          const targetCx = curX + g.w / 2;
+          const targetCy = curY + rowD / 2;
+          const dx = targetCx - (g.ix0 + g.ix1) * 0.5;
+          const dy = targetCy - (g.iy0 + g.iy1) * 0.5;
+          const dz = -g.iz0; // rest every part cleanly on build plate Z = 0
+          for (const a of g.arrays) {
+            const p = a.pos;
+            for (let i = 0; i < p.length; i += 3) {
+              p[i] += dx; p[i + 1] += dy; p[i + 2] += dz;
+            }
+          }
+          g.ix0 += dx; g.ix1 += dx; g.iy0 += dy; g.iy1 += dy; g.iz0 += dz; g.iz1 += dz;
+          curX += g.w + gap;
+        }
+        curY += rowD + gap;
       }
     }
   }
 
-  if (slotBuckets.size === 0) {
-    throw new Error('3MF file contains no printable mesh triangles.');
-  }
-
-  // Compute global bounds across all slots and recenter X/Y=0, bottom Z=0
+  // Merge all item arrays by color slot & compute global bounding box centered at X/Y=0, Z>=0
+  const merged = new Map();
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  const finalized = [];
-  for (const [key, bucket] of slotBuckets.entries()) {
-    const pos = bucket.toFloat32Array();
-    for (let i = 0; i < pos.length; i += 3) {
-      const x = pos[i], y = pos[i + 1], z = pos[i + 2];
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
-      if (z < minZ) minZ = z;
-      if (z > maxZ) maxZ = z;
+  for (const g of itemGroups) {
+    if (g.ix0 < minX) minX = g.ix0;
+    if (g.ix1 > maxX) maxX = g.ix1;
+    if (g.iy0 < minY) minY = g.iy0;
+    if (g.iy1 > maxY) maxY = g.iy1;
+    if (g.iz0 < minZ) minZ = g.iz0;
+    if (g.iz1 > maxZ) maxZ = g.iz1;
+    for (const a of g.arrays) {
+      let list = merged.get(a.key);
+      if (!list) { list = []; merged.set(a.key, list); }
+      list.push(a.pos);
     }
-    const meta = slotColors.get(key);
-    finalized.push({ key, slot: meta.slot, defaultColor: meta.defaultColor, positions: pos });
   }
 
   const cx = (minX + maxX) * 0.5;
   const cy = (minY + maxY) * 0.5;
-  for (const part of finalized) {
-    const pos = part.positions;
+  const finalized = [];
+  for (const [key, list] of merged.entries()) {
+    const totalLen = list.reduce((s, arr) => s + arr.length, 0);
+    const pos = new Float32Array(totalLen);
+    let off = 0;
+    for (const arr of list) {
+      pos.set(arr, off);
+      off += arr.length;
+    }
     for (let i = 0; i < pos.length; i += 3) {
       pos[i] -= cx;
       pos[i + 1] -= cy;
       pos[i + 2] -= minZ;
     }
+    const meta = slotColors.get(key);
+    finalized.push({ key, slot: meta.slot, defaultColor: meta.defaultColor, positions: pos });
   }
 
   finalized.sort((a, b) => a.slot - b.slot);

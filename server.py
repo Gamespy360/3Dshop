@@ -64,7 +64,7 @@ def load_admin_password() -> str:
     return pw
 
 MAX_BODY_BYTES = 45 * 1024 * 1024  # 45 MB safety cap for multi-part STLs + PNG proof
-SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9 ._-]+$")
+SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9 ._+\(\)-]+$")
 SAFE_FOLDER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -88,25 +88,71 @@ def unique_order_dir(customer_name: str, date_str: str) -> Path:
     return candidate
 
 
+def _clean_product_title(stem: str) -> str:
+    cleaned = re.sub(r"[+_]+", " ", stem)
+    cleaned = re.sub(r"\s*-\s*", " ", cleaned)
+    cleaned = re.sub(r"\b3mf\b", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned or stem
+
+
+def _safe_rel_model_path(raw: str) -> str | None:
+    rel = raw.replace("\\", "/").strip().lstrip("/")
+    if not rel or ".." in rel:
+        return None
+    parts = rel.split("/")
+    if any(not part or not SAFE_FILE_RE.match(part) for part in parts):
+        return None
+    return "/".join(parts)
+
+
 def load_products() -> list[dict[str, Any]]:
-    if not PRODUCTS_CONFIG_PATH.exists():
-        return []
-    data = json.loads(PRODUCTS_CONFIG_PATH.read_text(encoding="utf-8"))
-    items = data.get("products") if isinstance(data, dict) else []
+    overrides: dict[str, dict[str, Any]] = {}
+    default_price = 150.00
+    if PRODUCTS_CONFIG_PATH.exists():
+        data = json.loads(PRODUCTS_CONFIG_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            default_price = float(data.get("default_price", default_price))
+            for p in data.get("products") or []:
+                if not isinstance(p, dict):
+                    continue
+                rel = _safe_rel_model_path(str(p.get("model") or p.get("stl") or ""))
+                if rel:
+                    overrides[rel.lower()] = p
+
     out: list[dict[str, Any]] = []
-    for p in items or []:
-        if not isinstance(p, dict):
-            continue
-        model_name = str(p.get("model") or p.get("stl") or "").strip()
-        if not model_name or ".." in model_name or not SAFE_FILE_RE.match(model_name):
-            continue
-        item = dict(p)
-        item["model"] = model_name
-        item["model_url"] = f"/products/{quote(model_name)}"
-        item["stl"] = model_name
-        item["stl_url"] = item["model_url"]
-        item["exists"] = (PRODUCTS_DIR / model_name).is_file()
-        out.append(item)
+    if PRODUCTS_DIR.exists():
+        for file_path in sorted(PRODUCTS_DIR.rglob("*"), key=lambda x: x.relative_to(PRODUCTS_DIR).as_posix().lower()):
+            if not file_path.is_file() or file_path.suffix.lower() not in (".3mf", ".stl"):
+                continue
+            rel_posix = file_path.relative_to(PRODUCTS_DIR).as_posix()
+            safe_rel = _safe_rel_model_path(rel_posix)
+            if not safe_rel:
+                continue
+            parts = safe_rel.split("/")
+            folder_cat = parts[0] if len(parts) > 1 else "Other"
+            ov = overrides.get(safe_rel.lower()) or {}
+            slug = re.sub(r"[^a-z0-9]+", "-", safe_rel.lower().rsplit(".", 1)[0]).strip("-")
+            encoded_url = "/products/" + "/".join(quote(seg) for seg in parts)
+            item = {
+                "id": str(ov.get("id") or slug),
+                "category": str(ov.get("category") or folder_cat),
+                "name": str(ov.get("name") or _clean_product_title(file_path.stem)),
+                "description": str(ov.get("description") or ""),
+                "price": float(ov.get("price", default_price)),
+                "model": safe_rel,
+                "stl": safe_rel,
+                "filename": file_path.name,
+                "model_url": encoded_url,
+                "stl_url": encoded_url,
+                "color_labels": ov.get("color_labels") if isinstance(ov.get("color_labels"), dict) else {},
+                "default_color": ov.get("default_color"),
+                "dimensions_mm": ov.get("dimensions_mm") if isinstance(ov.get("dimensions_mm"), dict) else {},
+                "exists": True,
+            }
+            out.append(item)
+
+    out.sort(key=lambda x: (x["category"].lower(), x["name"].lower()))
     return out
 
 
@@ -255,7 +301,9 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
 
         if path == "/api/products":
             try:
-                self._send_json({"products": load_products()})
+                items = load_products()
+                cats = sorted({p["category"] for p in items}, key=lambda c: c.lower())
+                self._send_json({"categories": cats, "products": items})
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
             return
@@ -386,12 +434,13 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
         saved_files: list[str] = []
         try:
             if order_type == "product" and matched_product is not None:
-                model_name = str(matched_product["model"])
-                src_model = (PRODUCTS_DIR / model_name).resolve()
+                rel_model = str(matched_product["model"])
+                src_model = (PRODUCTS_DIR / rel_model).resolve()
                 if PRODUCTS_DIR.resolve() not in src_model.parents or not src_model.is_file():
                     raise ValueError("Product 3D file is missing.")
-                shutil.copy2(src_model, order_dir / model_name)
-                saved_files.append(model_name)
+                out_name = src_model.name
+                shutil.copy2(src_model, order_dir / out_name)
+                saved_files.append(out_name)
             else:
                 for fname, b64 in stls.items():
                     if not SAFE_FILE_RE.match(fname) or not fname.lower().endswith(".stl"):

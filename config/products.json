@@ -1,17 +1,71 @@
 {
-  "_how_to_edit": "Drop your .3mf files into public/products/ and add or edit entries below. Used color slots load automatically from each .3mf so customers can recolor every part live.",
+  "_how_to_edit": "Drop .3mf (or .stl) files into any category folder under public/products/<Category>/ and they appear automatically. Add optional overrides below keyed by model path to set custom names, descriptions, prices (Tk), or color_labels.",
+  "default_price": 150.00,
   "products": [
     {
+      "id": "cat-bookmark",
+      "model": "Bookmarks/Cat+Bookmark.3mf",
+      "name": "Cat Bookmark",
+      "description": "Cute peeking cat bookmark with raised ears and paws.",
+      "price": 120.00,
+      "color_labels": {
+        "2": "Bookmark Body",
+        "3": "Cat Face & Paws"
+      }
+    },
+    {
+      "id": "quran-bookmark",
+      "model": "Bookmarks/Quran BookMark.3mf",
+      "name": "Quran Bookmark",
+      "description": "Slim ornate bookmark for your Quran or favorite books.",
+      "price": 100.00,
+      "color_labels": {
+        "1": "Bookmark Color"
+      }
+    },
+    {
+      "id": "snoopy-bookmark",
+      "model": "Bookmarks/SnoopyV2.3mf",
+      "name": "Snoopy V2 Bookmark",
+      "description": "Cute multi-color Snoopy holding a book.",
+      "price": 150.00,
+      "color_labels": {
+        "1": "Outline & Base",
+        "2": "Snoopy Body",
+        "3": "Book Accent"
+      }
+    },
+    {
       "id": "mandala-jewellery-box",
+      "model": "Bookmarks/Mandala Jewellery Box.3mf",
       "name": "Mandala Jewellery Box",
       "description": "Two-piece jewelry organizer box with a raised mandala lid.",
       "price": 450.00,
-      "model": "Mandala Jewellery Box.3mf",
       "color_labels": {
         "1": "Box & Mandala",
         "3": "Lid Base"
-      },
-      "dimensions_mm": { "width": 200.0, "depth": 100.0, "height": 23.0 }
+      }
+    },
+    {
+      "id": "classic-staunton-chess-set",
+      "model": "Chess/Classic+Staunton+Chess+Set.3mf",
+      "name": "Classic Staunton Chess Set",
+      "description": "Full Staunton chess piece set (King, Queen, Rook, Bishop, Knight, Pawn).",
+      "price": 950.00,
+      "color_labels": {
+        "1": "Piece Color"
+      }
+    },
+    {
+      "id": "butterfly-jewellery-box",
+      "model": "Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf",
+      "name": "Butterfly Jewelry Box",
+      "description": "Two-piece jewelry organizer box with a geometric butterfly lid.",
+      "price": 450.00,
+      "color_labels": {
+        "1": "Lid Base",
+        "2": "Box & Butterfly"
+      }
     }
   ]
 }

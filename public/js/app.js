@@ -24,6 +24,7 @@ import { parse3MF } from './threemf_loader.js';
 import { KeychainViewer3D } from './viewer3d.js';
 
 let activeSection = 'keychains'; // 'keychains' | 'products'
+let activeCategory = 'All';
 let state = structuredClone(DEFAULT_STATE);
 let pricingCfg = structuredClone(FALLBACK_PRICING);
 let products = structuredClone(FALLBACK_PRODUCTS);
@@ -31,6 +32,7 @@ let selectedProductId = products[0]?.id || '';
 // Per-product selected filament hexes keyed by part.key (e.g. { slot_1: '#d6c2a5', slot_3: '#f8fafc' })
 const productPartColors = new Map();
 const modelCache = new Map(); // model_url -> { parts, dimensions_mm }
+let productLoadSeq = 0;
 
 let latestGenerated = null;
 let latestProductModel = null;
@@ -131,8 +133,32 @@ async function connectServer() {
     }
   } catch { /* fallback defaults remain active */ }
   renderQtyOptions();
+  renderCategoryTabs();
   renderProductsGrid();
   updateReadouts();
+}
+
+function getCategories() {
+  const seen = [];
+  for (const p of products) {
+    const cat = p.category || 'Other';
+    if (!seen.includes(cat)) seen.push(cat);
+  }
+  seen.sort((a, b) => a.localeCompare(b));
+  return ['All', ...seen];
+}
+
+function getVisibleProducts() {
+  if (activeCategory === 'All') return products;
+  return products.filter(p => (p.category || 'Other') === activeCategory);
+}
+
+function renderCategoryTabs() {
+  const cats = getCategories();
+  if (!cats.includes(activeCategory)) activeCategory = 'All';
+  $('categoryTabs').innerHTML = cats.map(c =>
+    `<button type="button" data-category="${escapeHtml(c)}" class="cat-tab ${c === activeCategory ? 'active' : ''}">${escapeHtml(c)}</button>`
+  ).join('');
 }
 
 function renderQtyOptions() {
@@ -148,11 +174,12 @@ function renderQtyOptions() {
 
 function renderProductsGrid() {
   const cur = pricingCfg.currency_symbol || 'Tk ';
-  if (!products.length) {
-    $('productGrid').innerHTML = `<div class="empty-products">No 3D printed products added yet.</div>`;
+  const list = getVisibleProducts();
+  if (!list.length) {
+    $('productGrid').innerHTML = `<div class="empty-products">No 3D printed products in this category yet.</div>`;
     return;
   }
-  $('productGrid').innerHTML = products.map(p => {
+  $('productGrid').innerHTML = list.map(p => {
     const dims = p.dimensions_mm || {};
     const dimText = (dims.width && dims.depth && dims.height)
       ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
@@ -160,9 +187,10 @@ function renderProductsGrid() {
     return `
       <button type="button" data-product="${escapeHtml(p.id)}" class="product-card ${p.id === selectedProductId ? 'active' : ''}">
         <div class="product-card-body">
+          ${p.category ? `<div class="product-cat">${escapeHtml(p.category)}</div>` : ''}
           <div class="product-name">${escapeHtml(p.name)}</div>
           ${p.description ? `<div class="product-desc">${escapeHtml(p.description)}</div>` : ''}
-          ${dimText ? `<div class="product-dims">${escapeHtml(dimText)} · 3D color preview</div>` : ''}
+          <div class="product-dims">${dimText ? `${escapeHtml(dimText)} · ` : ''}3D color preview</div>
         </div>
         <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
       </button>`;
@@ -255,6 +283,18 @@ function renderStaticGrids() {
     scheduleRebuild(true);
   });
 
+  $('categoryTabs').addEventListener('click', async e => {
+    const b = e.target.closest('[data-category]');
+    if (!b) return;
+    activeCategory = b.dataset.category;
+    renderCategoryTabs();
+    const visible = getVisibleProducts();
+    const needReload = visible.length && !visible.some(p => p.id === selectedProductId);
+    if (needReload) selectedProductId = visible[0].id;
+    renderProductsGrid();
+    if (needReload) await loadSelectedProduct3D(true);
+  });
+
   $('productGrid').addEventListener('click', async e => {
     const b = e.target.closest('[data-product]');
     if (!b) return;
@@ -295,6 +335,7 @@ function renderStaticGrids() {
   });
 
   renderQtyOptions();
+  renderCategoryTabs();
   renderProductsGrid();
 }
 
@@ -372,15 +413,19 @@ async function loadSelectedProduct3D(refit = true) {
     updateReadouts();
     return;
   }
-  const modelName = prod.model || prod.stl || '';
-  const url = prod.model_url || prod.stl_url || `/products/${encodeURIComponent(modelName)}`;
-  $('stageBusy').classList.add('show');
+  const seq = ++productLoadSeq;
+  const modelName = prod.filename || prod.model || prod.stl || '';
+  const url = prod.model_url || prod.stl_url || `/products/${encodeURIComponent(prod.model || prod.stl || '')}`;
+  const busyEl = $('stageBusy');
+  busyEl.textContent = 'Loading 3D…';
+  busyEl.classList.add('show');
   try {
     let parsed = modelCache.get(url);
     if (!parsed) {
       const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok) throw new Error('Could not load 3D product file.');
       const buf = await res.arrayBuffer();
+      if (seq !== productLoadSeq) return;
       if (modelName.toLowerCase().endsWith('.3mf')) {
         parsed = await parse3MF(buf, prod.color_labels || {});
       } else {
@@ -398,6 +443,7 @@ async function loadSelectedProduct3D(refit = true) {
       }
       modelCache.set(url, parsed);
     }
+    if (seq !== productLoadSeq) return;
     latestProductModel = parsed;
     const colorMap = getSelectedProductColorMap(prod, parsed);
     const viewParts = parsed.parts.map(p => ({ ...p, color: colorMap[p.key] }));
@@ -407,10 +453,14 @@ async function loadSelectedProduct3D(refit = true) {
     renderProductColorPickers();
     updateReadouts();
   } catch (err) {
+    if (seq !== productLoadSeq) return;
     console.error(err);
     toast(err.message || 'Could not load 3D preview.', true);
   } finally {
-    $('stageBusy').classList.remove('show');
+    if (seq === productLoadSeq) {
+      busyEl.textContent = 'Updating…';
+      busyEl.classList.remove('show');
+    }
   }
 }
 

@@ -19,7 +19,7 @@ export const FILAMENTS = [
   { name: 'Black', hex: '#1e293b' },
   { name: 'White', hex: '#f8fafc' },
   { name: 'Blue', hex: '#2563eb' },
-  { name: 'Yellow', hex: '#fbbf24' },
+  { name: 'Yellow', hex: '#ffe600' },
   { name: 'Green', hex: '#16a34a' },
   { name: 'Beige', hex: '#d6c2a5' },
   { name: 'Sakura Pink', hex: '#f7b7c8' }
@@ -82,14 +82,64 @@ export const ICONS = [
 // Fallback products shown only if server.py /api/products is unavailable
 export const FALLBACK_PRODUCTS = [
   {
-    id: 'mandala-jewellery-box',
+    id: 'bookmarks-cat-bookmark',
+    category: 'Bookmarks',
+    name: 'Cat Bookmark',
+    description: 'Cute peeking cat bookmark with raised face and paws.',
+    price: 120.00,
+    model: 'Bookmarks/Cat+Bookmark.3mf',
+    model_url: '/products/Bookmarks/Cat%2BBookmark.3mf',
+    color_labels: {}
+  },
+  {
+    id: 'bookmarks-quran-bookmark',
+    category: 'Bookmarks',
+    name: 'Quran Bookmark',
+    description: 'Slim geometric bookmark for your Quran or favorite books.',
+    price: 100.00,
+    model: 'Bookmarks/Quran BookMark.3mf',
+    model_url: '/products/Bookmarks/Quran%20BookMark.3mf',
+    color_labels: {}
+  },
+  {
+    id: 'bookmarks-snoopyv2',
+    category: 'Bookmarks',
+    name: 'Snoopy V2 Bookmark',
+    description: 'Adorable multi-color Snoopy holding a book.',
+    price: 150.00,
+    model: 'Bookmarks/SnoopyV2.3mf',
+    model_url: '/products/Bookmarks/SnoopyV2.3mf',
+    color_labels: {}
+  },
+  {
+    id: 'bookmarks-mandala-jewellery-box',
+    category: 'Bookmarks',
     name: 'Mandala Jewellery Box',
     description: 'Two-piece jewelry organizer box with a raised mandala lid.',
     price: 450.00,
-    model: 'Mandala Jewellery Box.3mf',
-    model_url: '/products/Mandala%20Jewellery%20Box.3mf',
-    color_labels: { '1': 'Box & Mandala', '3': 'Lid Base' },
-    dimensions_mm: { width: 200.0, depth: 100.0, height: 23.0 }
+    model: 'Bookmarks/Mandala Jewellery Box.3mf',
+    model_url: '/products/Bookmarks/Mandala%20Jewellery%20Box.3mf',
+    color_labels: { '1': 'Box & Mandala', '3': 'Lid Base' }
+  },
+  {
+    id: 'chess-classic-staunton-chess-set',
+    category: 'Chess',
+    name: 'Classic Staunton Chess Set',
+    description: 'Full 6-piece Staunton chess set (King, Queen, Rook, Bishop, Knight, Pawn).',
+    price: 950.00,
+    model: 'Chess/Classic+Staunton+Chess+Set.3mf',
+    model_url: '/products/Chess/Classic%2BStaunton%2BChess%2BSet.3mf',
+    color_labels: { '1': 'Piece Color' }
+  },
+  {
+    id: 'jewellery-box-butterfly',
+    category: 'Jewellery Box',
+    name: 'Butterfly Jewelry Box',
+    description: 'Two-piece jewelry organizer box with a geometric butterfly lid.',
+    price: 450.00,
+    model: 'Jewellery Box/Jewelry+box+organizer+-+Butterfly+3mf.3mf',
+    model_url: '/products/Jewellery%20Box/Jewelry%2Bbox%2Borganizer%2B-%2BButterfly%2B3mf.3mf',
+    color_labels: { '1': 'Lid Base', '2': 'Box & Butterfly' }
   }
 ];
 
@@ -113,7 +163,7 @@ export const DEFAULT_STATE = {
   rimEnabled: false,
   baseColor: '#1e293b',
   textColor: '#f8fafc',
-  iconColor: '#fbbf24',
+  iconColor: '#ffe600',
   rimColor: '#2563eb',
   material: 'pla-matte',
   hardware: 'silver',
