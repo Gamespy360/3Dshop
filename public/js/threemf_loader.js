@@ -540,12 +540,23 @@ export async function parse3MF(arrayBuffer, colorLabels = {}, itemLabels = {}, i
 
   // Auto-pack multi-plate items if they are scattered across multiple Bambu build plates (>25 mm apart)
   if (itemGroups.length > 1) {
-    const rawSpanX = Math.max(...itemGroups.map(g => g.ix1)) - Math.min(...itemGroups.map(g => g.ix0));
-    const rawSpanY = Math.max(...itemGroups.map(g => g.iy1)) - Math.min(...itemGroups.map(g => g.iy0));
-    const sumW = itemGroups.reduce((s, g) => s + g.w, 0);
-    const maxD = Math.max(...itemGroups.map(g => g.d));
+    // Detect multi-plate Bambu gaps (any empty corridor > 35 mm along X or Y between item groups)
+    const sortedX = itemGroups.slice().sort((a, b) => a.ix0 - b.ix0);
+    let maxRight = sortedX[0].ix1;
+    let hasGapX = false;
+    for (let i = 1; i < sortedX.length; i++) {
+      if (sortedX[i].ix0 - maxRight > 35) { hasGapX = true; break; }
+      if (sortedX[i].ix1 > maxRight) maxRight = sortedX[i].ix1;
+    }
+    const sortedY = itemGroups.slice().sort((a, b) => a.iy0 - b.iy0);
+    let maxTop = sortedY[0].iy1;
+    let hasGapY = false;
+    for (let i = 1; i < sortedY.length; i++) {
+      if (sortedY[i].iy0 - maxTop > 35) { hasGapY = true; break; }
+      if (sortedY[i].iy1 > maxTop) maxTop = sortedY[i].iy1;
+    }
     const maxW = Math.max(...itemGroups.map(g => g.w));
-    const scattered = rawSpanX > sumW + 30 || rawSpanY > maxD * 1.8 + 30;
+    const scattered = hasGapX || hasGapY;
     if (scattered) {
       const gap = Math.max(6, Math.min(14, maxW * 0.14));
       const cols = itemGroups.length <= 3 ? itemGroups.length : Math.ceil(Math.sqrt(itemGroups.length * 1.4));

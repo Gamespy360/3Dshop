@@ -156,6 +156,42 @@ export const FALLBACK_PRODUCTS = [
     model_url: '/products/Jewellery%20Box/Jewelry%2Bbox%2Borganizer%2B-%2BButterfly%2B3mf.3mf',
     thumbnail_url: './thumbnails/butterfly-jewellery-box.png',
     color_labels: { '1': 'Lid Base', '2': 'Box & Butterfly' }
+  },
+  {
+    id: 'sliding-album-30x40-3',
+    category: 'Sliding Photo Album',
+    name: 'Sliding Photo Album (3×4 cm)',
+    description: 'Mini folding photo book for 3 photos (30 × 40 mm).',
+    price: 220.00,
+    badge: '3 photos',
+    model: 'Sliding Photo Album/full_a30x40n3.3mf',
+    model_url: '/products/Sliding%20Photo%20Album/full_a30x40n3.3mf',
+    thumbnail_url: './thumbnails/sliding-album-30x40-3.png',
+    color_labels: { '1': 'Inner Pages', '2': 'Cover & Spine' }
+  },
+  {
+    id: 'sliding-album-40x60-6',
+    category: 'Sliding Photo Album',
+    name: 'Sliding Photo Album (4×6 cm · 6)',
+    description: 'Folding photo album for 6 photos (40 × 60 mm).',
+    price: 350.00,
+    badge: '6 photos',
+    model: 'Sliding Photo Album/full_a40x60n6.3mf',
+    model_url: '/products/Sliding%20Photo%20Album/full_a40x60n6.3mf',
+    thumbnail_url: './thumbnails/sliding-album-40x60-6.png',
+    color_labels: { '1': 'Inner Pages', '2': 'Cover & Spine' }
+  },
+  {
+    id: 'sliding-album-40x60-10',
+    category: 'Sliding Photo Album',
+    name: 'Sliding Photo Album (4×6 cm · 10)',
+    description: 'Large folding photo album for 10 photos (40 × 60 mm).',
+    price: 480.00,
+    badge: '10 photos',
+    model: 'Sliding Photo Album/full_a40x60n10.3mf',
+    model_url: '/products/Sliding%20Photo%20Album/full_a40x60n10.3mf',
+    thumbnail_url: './thumbnails/sliding-album-40x60-10.png',
+    color_labels: { '1': 'Inner Pages', '2': 'Cover & Spine' }
   }
 ];
 

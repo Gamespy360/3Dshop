@@ -313,7 +313,7 @@ export class KeychainViewer3D {
         const pts = [...activePointers.values()];
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (pinchDist > 1) {
-          this.distance = Math.max(40, Math.min(480, this.distance * (pinchDist / d)));
+          this.distance = Math.max(40, Math.min(1100, this.distance * (pinchDist / d)));
           this.render();
         }
         pinchDist = d;
@@ -339,7 +339,7 @@ export class KeychainViewer3D {
 
     this.canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      this.distance = Math.max(40, Math.min(480, this.distance + e.deltaY * 0.16));
+      this.distance = Math.max(40, Math.min(1100, this.distance + e.deltaY * 0.22));
       this.render();
     }, { passive: false });
   }
@@ -467,7 +467,7 @@ export class KeychainViewer3D {
   }
 
   fitCamera() {
-    this.distance = Math.max(62, Math.min(420, this.sceneRadius * 2.65));
+    this.distance = Math.max(62, Math.min(980, this.sceneRadius * 2.85));
   }
 
   setCameraPreset(preset) {
@@ -481,7 +481,7 @@ export class KeychainViewer3D {
   }
 
   zoomBy(delta) {
-    this.distance = Math.max(40, Math.min(480, this.distance + delta));
+    this.distance = Math.max(40, Math.min(1100, this.distance + delta));
     this.render();
   }
 
@@ -508,7 +508,7 @@ export class KeychainViewer3D {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const aspect = this.canvas.width / Math.max(1, this.canvas.height);
-    const proj = mat4Perspective(38 * Math.PI / 180, aspect, 1, 1500);
+    const proj = mat4Perspective(38 * Math.PI / 180, aspect, 1, 2500);
 
     const sinP = Math.sin(this.pitch), cosP = Math.cos(this.pitch);
     const eye = [
