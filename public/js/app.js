@@ -58,6 +58,81 @@ function getSelectedProduct() {
   return products.find(p => p.id === selectedProductId) || products[0] || null;
 }
 
+function getProductKey(prod) {
+  if (!prod) return '';
+  return prod.group_id || prod.id;
+}
+
+function parseSizeOrder(sz) {
+  const nums = String(sz || '').match(/\d+(?:\.\d+)?/g);
+  if (!nums || !nums.length) return [9999, 9999];
+  const a = Number(nums[0]) || 0;
+  const b = Number(nums[1] ?? nums[0]) || 0;
+  return [a * b, a];
+}
+
+function parseSlideNum(sl) {
+  const m = String(sl || '').match(/\d+/);
+  return m ? parseInt(m[0], 10) : 9999;
+}
+
+function getProductGroup(prod) {
+  if (!prod) return [];
+  if (!prod.group_id) return [prod];
+  return products.filter(p => p.group_id === prod.group_id);
+}
+
+function getGroupedCatalogCards(list) {
+  const groups = new Map();
+  for (const p of list) {
+    const key = getProductKey(p);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  return Array.from(groups.values()).map(variants => {
+    const sorted = variants.slice().sort((a, b) => {
+      const sa = parseSizeOrder(a.variant_size);
+      const sb = parseSizeOrder(b.variant_size);
+      if (sa[0] !== sb[0]) return sa[0] - sb[0];
+      if (sa[1] !== sb[1]) return sa[1] - sb[1];
+      return parseSlideNum(a.variant_slides) - parseSlideNum(b.variant_slides);
+    });
+    const first = sorted[0];
+    const prices = sorted.map(v => Number(v.price || 0));
+    const minPrice = Math.min(...prices);
+    const maxPrice = Math.max(...prices);
+    const cheapest = sorted.find(v => Number(v.price || 0) === minPrice) || first;
+    const isGroup = sorted.length > 1;
+    return {
+      isGroup,
+      variants: sorted,
+      defaultProduct: isGroup ? cheapest : first,
+      name: isGroup ? (first.group_name || first.name) : first.name,
+      description: isGroup ? (first.group_desc || first.description) : first.description,
+      category: first.category,
+      thumbnail_url: first.thumbnail_url || `/api/products/${encodeURIComponent(first.id)}/thumb`,
+      badge: isGroup ? `${sorted.length} options` : (first.badge || ''),
+      price_note: isGroup ? '' : (first.price_note || ''),
+      minPrice,
+      maxPrice,
+      highlight: !isGroup && Boolean(first.highlight)
+    };
+  });
+}
+
+function getProductDisplayName(prod) {
+  if (!prod) return '';
+  return prod.group_name || prod.name;
+}
+
+function getProductVariantOrPieceLabel(prod, disp) {
+  if (!prod) return '';
+  const parts = [];
+  if (prod.variant_label) parts.push(prod.variant_label);
+  if (disp?.pieceLabel) parts.push(disp.pieceLabel);
+  return parts.join(' · ');
+}
+
 function getSelectedPiece(prod, model) {
   if (!prod || !prod.selectable_items || !model || !Array.isArray(model.items) || model.items.length < 2) {
     return null;
@@ -94,13 +169,16 @@ function isSlotLocked(prod, slot) {
 
 function getSelectedProductColorMap(prod, model) {
   if (!prod || !model) return {};
-  let map = productPartColors.get(prod.id);
+  const key = getProductKey(prod);
+  let map = productPartColors.get(key);
   if (!map) {
     map = {};
-    for (const part of model.parts) {
+    productPartColors.set(key, map);
+  }
+  for (const part of model.parts) {
+    if (!map[part.key]) {
       map[part.key] = findNearestFilamentHex(part.defaultColor);
     }
-    productPartColors.set(prod.id, map);
   }
   return map;
 }
@@ -202,34 +280,79 @@ function renderQtyOptions() {
 
 function renderProductsGrid() {
   const cur = pricingCfg.currency_symbol || 'Tk ';
-  const list = getVisibleProducts();
+  const list = getGroupedCatalogCards(getVisibleProducts());
   if (!list.length) {
     $('productGrid').innerHTML = `<div class="empty-products">No 3D printed products in this category yet.</div>`;
     return;
   }
-  $('productGrid').innerHTML = list.map(p => {
-    const thumb = p.thumbnail_url || `/api/products/${encodeURIComponent(p.id)}/thumb`;
+  $('productGrid').innerHTML = list.map(g => {
+    const p = g.defaultProduct;
     const isLineThumb = p.id === 'quran-bookmark';
+    const priceHtml = (g.isGroup && g.minPrice < g.maxPrice)
+      ? `<span class="shop-card-price"><span class="shop-price-from">From </span>${escapeHtml(cur)}${g.minPrice.toFixed(0)}</span>`
+      : `<span class="shop-card-price">${escapeHtml(cur)}${g.minPrice.toFixed(0)}</span>`;
     return `
-      <button type="button" data-product="${escapeHtml(p.id)}" class="shop-card ${p.highlight ? 'highlight' : ''}">
+      <button type="button" data-product="${escapeHtml(p.id)}" class="shop-card ${g.highlight ? 'highlight' : ''}">
         <div class="shop-thumb-wrap ${isLineThumb ? 'light-thumb' : ''}">
-          <img src="${escapeHtml(thumb)}" alt="${escapeHtml(p.name)}" class="shop-thumb ${isLineThumb ? 'contain' : ''}" loading="lazy" />
-          ${p.badge ? `<span class="shop-thumb-badge">${escapeHtml(p.badge)}</span>` : ''}
+          <img src="${escapeHtml(g.thumbnail_url)}" alt="${escapeHtml(g.name)}" class="shop-thumb ${isLineThumb ? 'contain' : ''}" loading="lazy" />
+          ${g.badge ? `<span class="shop-thumb-badge">${escapeHtml(g.badge)}</span>` : ''}
         </div>
         <div class="shop-card-info">
-          ${p.category ? `<span class="product-cat">${escapeHtml(p.category)}</span>` : ''}
-          <div class="shop-card-title">${escapeHtml(p.name)}</div>
-          ${p.description ? `<div class="shop-card-desc">${escapeHtml(p.description)}</div>` : ''}
+          ${g.category ? `<span class="product-cat">${escapeHtml(g.category)}</span>` : ''}
+          <div class="shop-card-title">${escapeHtml(g.name)}</div>
+          ${g.description ? `<div class="shop-card-desc">${escapeHtml(g.description)}</div>` : ''}
           <div class="shop-card-foot">
             <div>
-              <span class="shop-card-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(0)}</span>
-              ${p.price_note ? `<span class="shop-card-note">${escapeHtml(p.price_note)}</span>` : ''}
+              ${priceHtml}
+              ${g.price_note ? `<span class="shop-card-note">${escapeHtml(g.price_note)}</span>` : ''}
             </div>
             <span class="shop-card-cta">3D View →</span>
           </div>
         </div>
       </button>`;
   }).join('');
+}
+
+function renderVariantPicker() {
+  const picker = $('variantPicker');
+  if (!picker) return;
+  const prod = getSelectedProduct();
+  const group = getProductGroup(prod);
+  if (!prod || group.length < 2) {
+    picker.classList.add('hidden');
+    picker.innerHTML = '';
+    return;
+  }
+  const cur = pricingCfg.currency_symbol || 'Tk ';
+  const sizes = [...new Set(group.map(v => v.variant_size || '').filter(Boolean))].sort((a, b) => {
+    const sa = parseSizeOrder(a);
+    const sb = parseSizeOrder(b);
+    if (sa[0] !== sb[0]) return sa[0] - sb[0];
+    return sa[1] - sb[1];
+  });
+  const activeSize = sizes.length ? (prod.variant_size || sizes[0]) : '';
+  const sizeVariants = (sizes.length ? group.filter(v => (v.variant_size || '') === activeSize) : group)
+    .slice()
+    .sort((a, b) => parseSlideNum(a.variant_slides) - parseSlideNum(b.variant_slides));
+
+  const sizeHtml = sizes.length ? `
+    <div class="variant-row">
+      <span class="field-label"><span>Size</span><span class="field-hint">${escapeHtml(activeSize)}</span></span>
+      <div class="piece-tabs">
+        ${sizes.map(sz => `<button type="button" data-variant-size="${escapeHtml(sz)}" class="piece-tab ${sz === activeSize ? 'active' : ''}">${escapeHtml(sz)}</button>`).join('')}
+      </div>
+    </div>` : '';
+
+  const slideHtml = `
+    <div class="variant-row">
+      <span class="field-label"><span>Photo Slides</span><span class="field-hint">${escapeHtml(prod.variant_slides || '')} · ${escapeHtml(cur)}${Number(prod.price || 0).toFixed(0)}</span></span>
+      <div class="piece-tabs">
+        ${sizeVariants.map(v => `<button type="button" data-variant-id="${escapeHtml(v.id)}" class="piece-tab ${v.id === prod.id ? 'active' : ''}">${escapeHtml(v.variant_slides || v.variant_label || v.name)}</button>`).join('')}
+      </div>
+    </div>`;
+
+  picker.innerHTML = sizeHtml + slideHtml;
+  picker.classList.remove('hidden');
 }
 
 function renderPiecePicker() {
@@ -251,6 +374,7 @@ function renderPiecePicker() {
 }
 
 function renderProductColorPickers() {
+  renderVariantPicker();
   renderPiecePicker();
   const root = $('productColorPickers');
   const prod = getSelectedProduct();
@@ -370,6 +494,35 @@ function renderStaticGrids() {
     await openView('product');
   });
 
+  $('variantPicker').addEventListener('click', async e => {
+    const prod = getSelectedProduct();
+    if (!prod) return;
+    const group = getProductGroup(prod);
+    if (group.length < 2) return;
+
+    let target = null;
+    const sizeBtn = e.target.closest('[data-variant-size]');
+    const idBtn = e.target.closest('[data-variant-id]');
+    if (sizeBtn) {
+      const nextSize = sizeBtn.dataset.variantSize;
+      const candidates = group
+        .filter(v => (v.variant_size || '') === nextSize)
+        .sort((a, b) => parseSlideNum(a.variant_slides) - parseSlideNum(b.variant_slides));
+      if (!candidates.length) return;
+      const curSlides = parseSlideNum(prod.variant_slides);
+      target = candidates.find(v => parseSlideNum(v.variant_slides) === curSlides) || candidates.reduce((best, v) => {
+        return Math.abs(parseSlideNum(v.variant_slides) - curSlides) < Math.abs(parseSlideNum(best.variant_slides) - curSlides) ? v : best;
+      }, candidates[0]);
+    } else if (idBtn) {
+      target = group.find(v => v.id === idBtn.dataset.variantId) || null;
+    }
+    if (!target || target.id === selectedProductId) return;
+    selectedProductId = target.id;
+    syncUI();
+    updateReadouts();
+    await loadSelectedProduct3D(true);
+  });
+
   $('pieceTabs').addEventListener('click', e => {
     const b = e.target.closest('[data-piece]');
     if (!b) return;
@@ -442,10 +595,11 @@ function syncUI() {
   const prod = getSelectedProduct();
   if (prod) {
     const cur = pricingCfg.currency_symbol || 'Tk ';
-    $('detailTitle').textContent = prod.name;
+    $('detailTitle').textContent = getProductDisplayName(prod);
     $('detailPrice').textContent = `${cur}${Number(prod.price || 0).toFixed(0)}${prod.price_note ? ` ${prod.price_note}` : ''}`;
-    $('detailDesc').textContent = prod.description || '';
+    $('detailDesc').textContent = prod.description || prod.group_desc || '';
   }
+  renderVariantPicker();
 
   const hasIcon = state.icon !== 'none';
   $('iconPosField').classList.toggle('hidden', !hasIcon);
@@ -598,7 +752,9 @@ function updateReadouts(gen = latestGenerated) {
       : '—';
     $('dimChip').textContent = dimLabel;
     $('sumItemLabel').textContent = 'Product';
-    $('sumItem').textContent = prod ? (disp?.pieceLabel ? `${prod.name} — ${disp.pieceLabel}` : prod.name) : '—';
+    const dispName = prod ? getProductDisplayName(prod) : '';
+    const varLabel = prod ? getProductVariantOrPieceLabel(prod, disp) : '';
+    $('sumItem').textContent = prod ? (varLabel ? `${dispName} — ${varLabel}` : dispName) : '—';
     if (prod && model && model.parts.length) {
       const colorMap = getSelectedProductColorMap(prod, model);
       $('sumColors').innerHTML = model.parts.map(part => {
@@ -608,10 +764,10 @@ function updateReadouts(gen = latestGenerated) {
     } else {
       $('sumColors').textContent = '—';
     }
-    $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : (prod?.price_note && !disp?.pieceLabel ? `(${prod.price_note})` : '');
+    $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : (prod?.price_note && !varLabel ? `(${prod.price_note})` : '');
     $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
     $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
-    $('bbMeta').textContent = prod ? (disp?.pieceLabel ? `${prod.name} · ${disp.pieceLabel}` : prod.name) : '3D print';
+    $('bbMeta').textContent = prod ? (varLabel ? `${dispName} · ${varLabel}` : dispName) : '3D print';
     return;
   }
 
@@ -704,8 +860,8 @@ function buildProductOrderPayload(customerInfo) {
     customer: customerInfo,
     product: {
       id: prod.id,
-      name: prod.name,
-      piece_label: disp?.pieceLabel || '',
+      name: getProductDisplayName(prod),
+      piece_label: getProductVariantOrPieceLabel(prod, disp),
       model: modelName,
       stl: modelName,
       qty: state.qty

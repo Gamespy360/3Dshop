@@ -305,6 +305,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   gap: 8px;
 }
 .shop-card-price { font-size: 0.98rem; font-weight: 900; color: #fff; }
+.shop-price-from { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
 .shop-card-note { font-size: 0.7rem; font-weight: 700; color: var(--muted); margin-left: 3px; }
 .shop-card-cta { font-size: 0.74rem; font-weight: 800; color: #ff8757; white-space: nowrap; }
 
@@ -438,9 +439,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .piece-picker {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 11px;
 }
 .piece-picker.hidden { display: none; }
+.variant-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .piece-tabs {
   display: flex;
   flex-wrap: wrap;
