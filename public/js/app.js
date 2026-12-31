@@ -40,7 +40,7 @@ let rebuildTimer = null;
 
 const $ = id => document.getElementById(id);
 const viewer = new KeychainViewer3D($('viewerCanvas'));
-viewer.isLight = true;
+viewer.isLight = false;
 
 function toast(msg, isErr = false) {
   const el = document.createElement('div');
@@ -212,7 +212,7 @@ function renderProductsGrid() {
     const isLineThumb = p.id === 'quran-bookmark';
     return `
       <button type="button" data-product="${escapeHtml(p.id)}" class="shop-card ${p.highlight ? 'highlight' : ''}">
-        <div class="shop-thumb-wrap">
+        <div class="shop-thumb-wrap ${isLineThumb ? 'light-thumb' : ''}">
           <img src="${escapeHtml(thumb)}" alt="${escapeHtml(p.name)}" class="shop-thumb ${isLineThumb ? 'contain' : ''}" loading="lazy" />
           ${p.badge ? `<span class="shop-thumb-badge">${escapeHtml(p.badge)}</span>` : ''}
         </div>

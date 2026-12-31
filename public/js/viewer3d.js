@@ -182,8 +182,8 @@ const FRAG_MESH = `
     float sliceGlow = 0.0;
     if (uEnableSlice > 0.5 && abs(vPos.z - uSliceZ) < 0.14) sliceGlow = 0.42;
 
-    float ambient = 0.34;
-    vec3 lit = uColor * (ambient + d1 * 0.62 + d2 * 0.24 + d3 * 0.22) + vec3(spec);
+    float ambient = 0.40;
+    vec3 lit = uColor * (ambient + d1 * 0.66 + d2 * 0.28 + d3 * 0.24) + vec3(spec);
     lit = mix(lit, vec3(0.98, 0.72, 0.16), sliceGlow);
     gl_FragColor = vec4(lit, uAlpha);
   }
@@ -525,13 +525,13 @@ export class KeychainViewer3D {
     if (this.showGrid) {
       gl.useProgram(this.lineProg);
       gl.uniformMatrix4fv(this.lLoc.uMVP, false, mvp);
-      gl.uniform4f(this.lLoc.uColor, this.isLight ? 0.35 : 0.65, this.isLight ? 0.42 : 0.72, this.isLight ? 0.55 : 0.85, 0.24);
+      gl.uniform4f(this.lLoc.uColor, this.isLight ? 0.35 : 0.58, this.isLight ? 0.42 : 0.64, this.isLight ? 0.55 : 0.74, this.isLight ? 0.24 : 0.18);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.gridBuf);
       gl.enableVertexAttribArray(this.lLoc.aPos);
       gl.vertexAttribPointer(this.lLoc.aPos, 3, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, this.gridVerts.length / 3);
 
-      gl.uniform4f(this.lLoc.uColor, this.isLight ? 0.15 : 0.55, this.isLight ? 0.25 : 0.65, this.isLight ? 0.42 : 0.85, 0.42);
+      gl.uniform4f(this.lLoc.uColor, this.isLight ? 0.15 : 1.0, this.isLight ? 0.25 : 0.35, this.isLight ? 0.42 : 0.12, this.isLight ? 0.42 : 0.48);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.plateBorderBuf);
       gl.vertexAttribPointer(this.lLoc.aPos, 3, gl.FLOAT, false, 0, 0);
       gl.drawArrays(gl.LINES, 0, this.plateBorderVerts.length / 3);
