@@ -87,11 +87,11 @@
     {
       "id": "sliding-album-30x40-3",
       "model": "Sliding Photo Album/full_a30x40n3.3mf",
-      "category": "Sliding Photo Album",
-      "name": "Sliding Photo Album (3×4 cm)",
-      "description": "Mini folding photo book for 3 photos (30 × 40 mm).",
-      "price": 220.00,
-      "badge": "3 photos",
+      "category": "Photo Diary",
+      "name": "Custom Photo Diary (3×4 cm · 3 Slides)",
+      "description": "Without photo · 3 photo slides (30 × 40 mm).",
+      "price": 150.00,
+      "badge": "3 slides",
       "color_labels": {
         "1": "Inner Pages",
         "2": "Cover & Spine"
@@ -100,11 +100,11 @@
     {
       "id": "sliding-album-40x60-6",
       "model": "Sliding Photo Album/full_a40x60n6.3mf",
-      "category": "Sliding Photo Album",
-      "name": "Sliding Photo Album (4×6 cm · 6)",
-      "description": "Folding photo album for 6 photos (40 × 60 mm).",
-      "price": 350.00,
-      "badge": "6 photos",
+      "category": "Photo Diary",
+      "name": "Custom Photo Diary (4×6 cm · 6 Slides)",
+      "description": "Without photo · 6 photo slides (40 × 60 mm).",
+      "price": 240.00,
+      "badge": "6 slides",
       "color_labels": {
         "1": "Inner Pages",
         "2": "Cover & Spine"
@@ -113,11 +113,11 @@
     {
       "id": "sliding-album-40x60-10",
       "model": "Sliding Photo Album/full_a40x60n10.3mf",
-      "category": "Sliding Photo Album",
-      "name": "Sliding Photo Album (4×6 cm · 10)",
-      "description": "Large folding photo album for 10 photos (40 × 60 mm).",
+      "category": "Photo Diary",
+      "name": "Custom Photo Diary (4×6 cm · 10 Slides)",
+      "description": "Without photo · 10 photo slides (40 × 60 mm).",
       "price": 480.00,
-      "badge": "10 photos",
+      "badge": "10 slides",
       "color_labels": {
         "1": "Inner Pages",
         "2": "Cover & Spine"
