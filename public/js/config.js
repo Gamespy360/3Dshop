@@ -82,34 +82,14 @@ export const ICONS = [
 // Fallback products shown only if server.py /api/products is unavailable
 export const FALLBACK_PRODUCTS = [
   {
-    id: 'phone-stand',
-    name: 'Minimalist Phone Stand',
-    description: 'Sleek angled desk stand for phones with a sturdy front lip.',
-    price: 180.00,
-    stl: 'phone-stand.stl',
-    stl_url: '/products/phone-stand.stl',
-    default_color: '#1e293b',
-    dimensions_mm: { width: 76.0, depth: 70.0, height: 56.0 }
-  },
-  {
-    id: 'planter-pot',
-    name: 'Low-Poly Desk Planter',
-    description: 'Faceted geometric pot for small succulents or desk pens.',
-    price: 220.00,
-    stl: 'planter-pot.stl',
-    stl_url: '/products/planter-pot.stl',
-    default_color: '#d6c2a5',
-    dimensions_mm: { width: 60.9, depth: 64.0, height: 52.0 }
-  },
-  {
-    id: 'cable-clip',
-    name: '3-Slot Cable Clip',
-    description: 'Tidy desk organizer clip that holds up to three charging cables.',
-    price: 60.00,
-    stl: 'cable-clip.stl',
-    stl_url: '/products/cable-clip.stl',
-    default_color: '#2563eb',
-    dimensions_mm: { width: 56.0, depth: 22.0, height: 13.5 }
+    id: 'mandala-jewellery-box',
+    name: 'Mandala Jewellery Box',
+    description: 'Two-piece jewelry organizer box with a raised mandala lid.',
+    price: 450.00,
+    model: 'Mandala Jewellery Box.3mf',
+    model_url: '/products/Mandala%20Jewellery%20Box.3mf',
+    color_labels: { '1': 'Box & Mandala', '3': 'Lid Base' },
+    dimensions_mm: { width: 200.0, depth: 100.0, height: 23.0 }
   }
 ];
 
@@ -156,6 +136,25 @@ export function findFilamentName(hex) {
   const target = (hex || '').toLowerCase();
   const match = FILAMENTS.find(f => f.hex.toLowerCase() === target);
   return match ? match.name : hex.toUpperCase();
+}
+
+export function findNearestFilamentHex(hex) {
+  const h = (hex || '').replace('#', '');
+  if (h.length < 6) return FILAMENTS[0].hex;
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  let best = FILAMENTS[0].hex;
+  let bestDist = Infinity;
+  for (const f of FILAMENTS) {
+    const fh = f.hex.replace('#', '');
+    const fr = parseInt(fh.slice(0, 2), 16);
+    const fg = parseInt(fh.slice(2, 4), 16);
+    const fb = parseInt(fh.slice(4, 6), 16);
+    const d = (r - fr) ** 2 + (g - fg) ** 2 + (b - fb) ** 2;
+    if (d < bestDist) { bestDist = d; best = f.hex; }
+  }
+  return best;
 }
 
 export function getFontDef(id) {

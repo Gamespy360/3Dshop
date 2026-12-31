@@ -1,32 +1,17 @@
 {
-  "_how_to_edit": "Drop your own .stl files into public/products/ and add or edit entries below. Refresh the browser to see updates.",
+  "_how_to_edit": "Drop your .3mf files into public/products/ and add or edit entries below. Used color slots load automatically from each .3mf so customers can recolor every part live.",
   "products": [
     {
-      "id": "phone-stand",
-      "name": "Minimalist Phone Stand",
-      "description": "Sleek angled desk stand for phones with a sturdy front lip.",
-      "price": 180.00,
-      "stl": "phone-stand.stl",
-      "default_color": "#1e293b",
-      "dimensions_mm": { "width": 76.0, "depth": 70.0, "height": 56.0 }
-    },
-    {
-      "id": "planter-pot",
-      "name": "Low-Poly Desk Planter",
-      "description": "Faceted geometric pot for small succulents or desk pens.",
-      "price": 220.00,
-      "stl": "planter-pot.stl",
-      "default_color": "#d6c2a5",
-      "dimensions_mm": { "width": 60.9, "depth": 64.0, "height": 52.0 }
-    },
-    {
-      "id": "cable-clip",
-      "name": "3-Slot Cable Clip",
-      "description": "Tidy desk organizer clip that holds up to three charging cables.",
-      "price": 60.00,
-      "stl": "cable-clip.stl",
-      "default_color": "#2563eb",
-      "dimensions_mm": { "width": 56.0, "depth": 22.0, "height": 13.5 }
+      "id": "mandala-jewellery-box",
+      "name": "Mandala Jewellery Box",
+      "description": "Two-piece jewelry organizer box with a raised mandala lid.",
+      "price": 450.00,
+      "model": "Mandala Jewellery Box.3mf",
+      "color_labels": {
+        "1": "Box & Mandala",
+        "3": "Lid Base"
+      },
+      "dimensions_mm": { "width": 200.0, "depth": 100.0, "height": 23.0 }
     }
   ]
 }

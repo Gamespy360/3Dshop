@@ -401,7 +401,7 @@ export class KeychainViewer3D {
     this.render();
   }
 
-  setSingleMesh(positions, colorHex, dims, { refit = true } = {}) {
+  setMultiPartMesh(parts, dims, { refit = true } = {}) {
     if (!this.supported) return;
     this._clearBuffers();
     this.material = 'pla-matte';
@@ -415,15 +415,27 @@ export class KeychainViewer3D {
     const h = Number(dims?.height || 20);
     this.totalZ = h;
     this.target = [0, 0, h * 0.45];
-    this.sceneRadius = Math.max(22, Math.hypot(w, d, h) * 0.56);
+    this.sceneRadius = Math.max(24, Math.hypot(w, d, h) * 0.54);
 
-    this._uploadPart('product', positions, colorHex || '#1e293b', 1.0, false);
+    for (const part of parts) {
+      if (part.positions && part.positions.length) {
+        this._uploadPart(part.key, part.positions, part.color || part.defaultColor || '#1e293b', 1.0, false);
+      }
+    }
     if (refit) {
-      this.yaw = -0.58;
-      this.pitch = 1.06;
+      this.yaw = -0.35;
+      this.pitch = 0.88;
       this.fitCamera();
     }
     this.render();
+  }
+
+  setSingleMesh(positions, colorHex, dims, { refit = true } = {}) {
+    this.setMultiPartMesh(
+      [{ key: 'product', positions, color: colorHex || '#1e293b' }],
+      dims,
+      { refit }
+    );
   }
 
   updatePartColor(name, colorHex) {

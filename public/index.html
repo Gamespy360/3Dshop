@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231i" />
+  <link rel="stylesheet" href="./styles.css?v=20261231j" />
 </head>
 <body>
   <header class="topbar">
@@ -166,11 +166,10 @@
         <section class="step-card">
           <div class="step-head">
             <span class="step-num">2</span>
-            <h2 class="step-title">Pick Color</h2>
+            <h2 class="step-title">Pick Colors</h2>
           </div>
-          <div class="field">
-            <span class="field-label"><span>Product Color</span><span class="field-hint" id="lblColorProduct">Black</span></span>
-            <div id="swatchesProduct" class="swatch-row"></div>
+          <div id="productColorPickers" class="field-group">
+            <div class="field-hint">Loading colors from 3D model…</div>
           </div>
         </section>
       </div>
@@ -247,6 +246,6 @@
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231i"></script>
+  <script type="module" src="./js/app.js?v=20261231j"></script>
 </body>
 </html>

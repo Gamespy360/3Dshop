@@ -7,6 +7,7 @@ import {
   ICONS,
   SHAPES,
   findFilamentName,
+  findNearestFilamentHex,
   getFontDef,
   getIconDef
 } from './config.js';
@@ -19,6 +20,7 @@ import {
   preloadIcons
 } from './mesh.js';
 import { parseSTL } from './stl_loader.js';
+import { parse3MF } from './threemf_loader.js';
 import { KeychainViewer3D } from './viewer3d.js';
 
 let activeSection = 'keychains'; // 'keychains' | 'products'
@@ -26,11 +28,12 @@ let state = structuredClone(DEFAULT_STATE);
 let pricingCfg = structuredClone(FALLBACK_PRICING);
 let products = structuredClone(FALLBACK_PRODUCTS);
 let selectedProductId = products[0]?.id || '';
-let productColor = products[0]?.default_color || FILAMENTS[0].hex;
-const stlCache = new Map(); // stl_url -> { positions, dimensions_mm }
+// Per-product selected filament hexes keyed by part.key (e.g. { slot_1: '#d6c2a5', slot_3: '#f8fafc' })
+const productPartColors = new Map();
+const modelCache = new Map(); // model_url -> { parts, dimensions_mm }
 
 let latestGenerated = null;
-let latestProductMesh = null;
+let latestProductModel = null;
 let rebuildTimer = null;
 
 const $ = id => document.getElementById(id);
@@ -61,6 +64,19 @@ function escapeHtml(s) {
 
 function getSelectedProduct() {
   return products.find(p => p.id === selectedProductId) || products[0] || null;
+}
+
+function getSelectedProductColorMap(prod, model) {
+  if (!prod || !model) return {};
+  let map = productPartColors.get(prod.id);
+  if (!map) {
+    map = {};
+    for (const part of model.parts) {
+      map[part.key] = findNearestFilamentHex(part.defaultColor);
+    }
+    productPartColors.set(prod.id, map);
+  }
+  return map;
 }
 
 function calcPrice() {
@@ -110,7 +126,6 @@ async function connectServer() {
         products = data.products.filter(p => p.exists !== false);
         if (products.length && !products.some(p => p.id === selectedProductId)) {
           selectedProductId = products[0].id;
-          productColor = products[0].default_color || FILAMENTS[0].hex;
         }
       }
     }
@@ -147,10 +162,34 @@ function renderProductsGrid() {
         <div class="product-card-body">
           <div class="product-name">${escapeHtml(p.name)}</div>
           ${p.description ? `<div class="product-desc">${escapeHtml(p.description)}</div>` : ''}
-          ${dimText ? `<div class="product-dims">${escapeHtml(dimText)} · 3D preview</div>` : ''}
+          ${dimText ? `<div class="product-dims">${escapeHtml(dimText)} · 3D color preview</div>` : ''}
         </div>
         <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
       </button>`;
+  }).join('');
+}
+
+function renderProductColorPickers() {
+  const root = $('productColorPickers');
+  const prod = getSelectedProduct();
+  const model = latestProductModel;
+  if (!prod || !model || !model.parts.length) {
+    root.innerHTML = `<div class="field-hint">Loading colors from 3D model…</div>`;
+    return;
+  }
+  const colorMap = getSelectedProductColorMap(prod, model);
+  root.innerHTML = model.parts.map(part => {
+    const selectedHex = (colorMap[part.key] || findNearestFilamentHex(part.defaultColor)).toLowerCase();
+    return `
+      <div class="field" data-color-group="${escapeHtml(part.key)}">
+        <span class="field-label">
+          <span>${escapeHtml(part.label)}</span>
+          <span class="field-hint">${escapeHtml(findFilamentName(selectedHex))}</span>
+        </span>
+        <div class="swatch-row">
+          ${FILAMENTS.map(f => `<button type="button" class="swatch ${f.hex.toLowerCase() === selectedHex ? 'active' : ''}" data-pkey="${escapeHtml(part.key)}" data-hex="${f.hex}" title="${escapeHtml(f.name)}" aria-label="${escapeHtml(part.label)} ${escapeHtml(f.name)}" style="background:${f.hex}"></button>`).join('')}
+        </div>
+      </div>`;
   }).join('');
 }
 
@@ -222,11 +261,20 @@ function renderStaticGrids() {
     const prod = products.find(p => p.id === b.dataset.product);
     if (!prod) return;
     selectedProductId = prod.id;
-    if (prod.default_color && FILAMENTS.some(f => f.hex.toLowerCase() === prod.default_color.toLowerCase())) {
-      productColor = prod.default_color;
-    }
     syncUI();
     await loadSelectedProduct3D(true);
+  });
+
+  $('productColorPickers').addEventListener('click', e => {
+    const b = e.target.closest('[data-pkey][data-hex]');
+    if (!b) return;
+    const prod = getSelectedProduct();
+    if (!prod || !latestProductModel) return;
+    const colorMap = getSelectedProductColorMap(prod, latestProductModel);
+    colorMap[b.dataset.pkey] = b.dataset.hex;
+    viewer.updatePartColor(b.dataset.pkey, b.dataset.hex);
+    renderProductColorPickers();
+    updateReadouts();
   });
 
   [
@@ -244,16 +292,6 @@ function renderStaticGrids() {
       syncUI();
       scheduleRebuild(false);
     });
-  });
-
-  $('swatchesProduct').innerHTML = FILAMENTS.map(f => `<button type="button" class="swatch" data-hex="${f.hex}" title="${f.name}" aria-label="${f.name}" style="background:${f.hex}"></button>`).join('');
-  $('swatchesProduct').addEventListener('click', e => {
-    const b = e.target.closest('[data-hex]');
-    if (!b) return;
-    productColor = b.dataset.hex;
-    syncUI();
-    viewer.updatePartColor('product', productColor);
-    updateReadouts();
   });
 
   renderQtyOptions();
@@ -289,13 +327,11 @@ function syncUI() {
   $('lblColorText').textContent = findFilamentName(state.textColor);
   $('lblColorIcon').textContent = findFilamentName(state.iconColor);
   $('lblColorRim').textContent = findFilamentName(state.rimColor);
-  $('lblColorProduct').textContent = findFilamentName(productColor);
   [
     ['swatchesBase', state.baseColor],
     ['swatchesText', state.textColor],
     ['swatchesIcon', state.iconColor],
-    ['swatchesRim', state.rimColor],
-    ['swatchesProduct', productColor]
+    ['swatchesRim', state.rimColor]
   ].forEach(([id, val]) => {
     $(id).querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.hex.toLowerCase() === val.toLowerCase()));
   });
@@ -331,25 +367,44 @@ function rebuildMesh() {
 async function loadSelectedProduct3D(refit = true) {
   const prod = getSelectedProduct();
   if (!prod) {
-    latestProductMesh = null;
+    latestProductModel = null;
+    renderProductColorPickers();
     updateReadouts();
     return;
   }
-  const url = prod.stl_url || `/products/${prod.stl}`;
+  const modelName = prod.model || prod.stl || '';
+  const url = prod.model_url || prod.stl_url || `/products/${encodeURIComponent(modelName)}`;
   $('stageBusy').classList.add('show');
   try {
-    let parsed = stlCache.get(url);
+    let parsed = modelCache.get(url);
     if (!parsed) {
       const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok) throw new Error('Could not load 3D preview model.');
+      if (!res.ok) throw new Error('Could not load 3D product file.');
       const buf = await res.arrayBuffer();
-      parsed = parseSTL(buf);
-      stlCache.set(url, parsed);
+      if (modelName.toLowerCase().endsWith('.3mf')) {
+        parsed = await parse3MF(buf, prod.color_labels || {});
+      } else {
+        const stl = parseSTL(buf);
+        parsed = {
+          dimensions_mm: stl.dimensions_mm,
+          parts: [{
+            key: 'slot_1',
+            slot: 1,
+            label: (prod.color_labels && prod.color_labels['1']) || 'Product Color',
+            defaultColor: prod.default_color || FILAMENTS[0].hex,
+            positions: stl.positions
+          }]
+        };
+      }
+      modelCache.set(url, parsed);
     }
-    latestProductMesh = parsed;
+    latestProductModel = parsed;
+    const colorMap = getSelectedProductColorMap(prod, parsed);
+    const viewParts = parsed.parts.map(p => ({ ...p, color: colorMap[p.key] }));
     if (activeSection === 'products') {
-      viewer.setSingleMesh(parsed.positions, productColor, parsed.dimensions_mm, { refit });
+      viewer.setMultiPartMesh(viewParts, parsed.dimensions_mm, { refit });
     }
+    renderProductColorPickers();
     updateReadouts();
   } catch (err) {
     console.error(err);
@@ -378,18 +433,27 @@ function updateReadouts(gen = latestGenerated) {
 
   if (activeSection === 'products') {
     const prod = getSelectedProduct();
-    const dims = latestProductMesh?.dimensions_mm || prod?.dimensions_mm || {};
+    const model = latestProductModel;
+    const dims = model?.dimensions_mm || prod?.dimensions_mm || {};
     const dimLabel = (dims.width && dims.depth && dims.height)
       ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
       : '—';
     $('dimChip').textContent = dimLabel;
     $('sumItemLabel').textContent = 'Product';
     $('sumItem').textContent = prod ? prod.name : '—';
-    $('sumColors').innerHTML = `<span class="color-dot-inline" style="background:${productColor}"></span>${findFilamentName(productColor)}`;
+    if (prod && model && model.parts.length) {
+      const colorMap = getSelectedProductColorMap(prod, model);
+      $('sumColors').innerHTML = model.parts.map(part => {
+        const hex = colorMap[part.key] || findNearestFilamentHex(part.defaultColor);
+        return `<span class="color-dot-inline" style="background:${hex}"></span>${escapeHtml(part.label)}: ${escapeHtml(findFilamentName(hex))}`;
+      }).join(' · ');
+    } else {
+      $('sumColors').textContent = '—';
+    }
     $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
     $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
     $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
-    $('bbMeta').textContent = prod ? `${prod.name}` : '3D print';
+    $('bbMeta').textContent = prod ? prod.name : '3D print';
     return;
   }
 
@@ -462,21 +526,34 @@ function buildKeychainExportPackage(customerInfo) {
 function buildProductOrderPayload(customerInfo) {
   const prod = getSelectedProduct();
   if (!prod) throw new Error('Please choose a product first.');
+  const modelName = prod.model || prod.stl || '';
+  const model = latestProductModel;
   const p = calcPrice();
-  const dims = latestProductMesh?.dimensions_mm || prod.dimensions_mm || { width: 0, depth: 0, height: 0 };
+  const dims = model?.dimensions_mm || prod.dimensions_mm || { width: 0, depth: 0, height: 0 };
+
+  const colors = {};
+  if (model && model.parts.length) {
+    const colorMap = getSelectedProductColorMap(prod, model);
+    for (const part of model.parts) {
+      const hex = colorMap[part.key] || findNearestFilamentHex(part.defaultColor);
+      colors[part.label] = { used: true, name: findFilamentName(hex), hex, file: modelName };
+    }
+  } else {
+    colors.Product = { used: true, name: findFilamentName(FILAMENTS[0].hex), hex: FILAMENTS[0].hex, file: modelName };
+  }
+
   return {
     order_type: 'product',
     customer: customerInfo,
     product: {
       id: prod.id,
       name: prod.name,
-      stl: prod.stl,
+      model: modelName,
+      stl: modelName,
       qty: state.qty
     },
     dimensions_mm: dims,
-    colors: {
-      Product: { used: true, name: findFilamentName(productColor), hex: productColor, file: prod.stl }
-    },
+    colors,
     pricing: { currency: p.currency, unit_price: p.unitPrice, total_price: p.totalPrice, placeholder: true },
     preview_png: viewer.capturePNG()
   };
@@ -538,7 +615,7 @@ function showConfirmation(payload, serverData) {
       <div class="summary-row"><span class="lbl">Order ID</span><span class="val mono-sm">${escapeHtml(serverData.order_id || 'Received')}</span></div>
       <div class="summary-row"><span class="lbl">Name / Phone</span><span class="val">${escapeHtml(customer.name)} · ${escapeHtml(customer.phone)}</span></div>
       <div class="summary-row"><span class="lbl">${isProduct ? 'Product' : 'Design'}</span><span class="val">${itemLine}</span></div>
-      <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `${k}: ${m.name}`).join(', ')}</span></div>
+      <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `${escapeHtml(k)}: ${escapeHtml(m.name)}`).join(', ')}</span></div>
       <div class="price-total-line">
         <span class="lbl-strong">Estimated Total</span>
         <span class="price-big">${escapeHtml(pricing.currency)}${Number(pricing.total_price).toFixed(2)}</span>

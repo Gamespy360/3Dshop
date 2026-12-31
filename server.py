@@ -26,7 +26,7 @@ from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = ROOT_DIR / "public"
@@ -64,7 +64,7 @@ def load_admin_password() -> str:
     return pw
 
 MAX_BODY_BYTES = 45 * 1024 * 1024  # 45 MB safety cap for multi-part STLs + PNG proof
-SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+SAFE_FILE_RE = re.compile(r"^[A-Za-z0-9 ._-]+$")
 SAFE_FOLDER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
@@ -97,12 +97,15 @@ def load_products() -> list[dict[str, Any]]:
     for p in items or []:
         if not isinstance(p, dict):
             continue
-        stl_name = str(p.get("stl", "")).strip()
-        if not stl_name or not SAFE_FILE_RE.match(stl_name):
+        model_name = str(p.get("model") or p.get("stl") or "").strip()
+        if not model_name or ".." in model_name or not SAFE_FILE_RE.match(model_name):
             continue
         item = dict(p)
-        item["stl_url"] = f"/products/{stl_name}"
-        item["exists"] = (PRODUCTS_DIR / stl_name).is_file()
+        item["model"] = model_name
+        item["model_url"] = f"/products/{quote(model_name)}"
+        item["stl"] = model_name
+        item["stl_url"] = item["model_url"]
+        item["exists"] = (PRODUCTS_DIR / model_name).is_file()
         out.append(item)
     return out
 
@@ -140,10 +143,10 @@ def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
     if is_product:
         lines.extend([
             "--- PRODUCT ---",
-            f"Item         : {product.get('name', '')}  [{product.get('stl', '—')}]",
+            f"Item         : {product.get('name', '')}  [{product.get('model') or product.get('stl', '—')}]",
             f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('depth', 0):.1f} x {dims.get('height', 0):.1f} mm",
             "",
-            "--- COLORS (PER STL FILE) ---",
+            "--- COLORS ---",
         ])
     else:
         lines.extend([
@@ -311,7 +314,7 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
                     self.wfile.write(data)
                     return
 
-                if not SAFE_FILE_RE.match(target):
+                if ".." in target or not SAFE_FILE_RE.match(target):
                     self._send_json({"error": "Invalid file name"}, status=400)
                     return
                 file_path = (folder_path / target).resolve()
@@ -383,12 +386,12 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
         saved_files: list[str] = []
         try:
             if order_type == "product" and matched_product is not None:
-                stl_name = str(matched_product["stl"])
-                src_stl = (PRODUCTS_DIR / stl_name).resolve()
-                if PRODUCTS_DIR.resolve() not in src_stl.parents or not src_stl.is_file():
-                    raise ValueError("Product STL file is missing.")
-                shutil.copy2(src_stl, order_dir / stl_name)
-                saved_files.append(stl_name)
+                model_name = str(matched_product["model"])
+                src_model = (PRODUCTS_DIR / model_name).resolve()
+                if PRODUCTS_DIR.resolve() not in src_model.parents or not src_model.is_file():
+                    raise ValueError("Product 3D file is missing.")
+                shutil.copy2(src_model, order_dir / model_name)
+                saved_files.append(model_name)
             else:
                 for fname, b64 in stls.items():
                     if not SAFE_FILE_RE.match(fname) or not fname.lower().endswith(".stl"):
