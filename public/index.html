@@ -3,34 +3,39 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>KeyForge — Custom Keychain</title>
+  <title>THE 3D SHOP — Custom Keychains &amp; 3D Prints</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231h" />
+  <link rel="stylesheet" href="./styles.css?v=20261231i" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="8" cy="12" r="4"></circle>
-            <path d="M12 12h9"></path>
-            <path d="M18 12v3"></path>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z"></path>
+            <path d="M3 7l9 5 9-5"></path>
+            <path d="M12 12v10"></path>
           </svg>
         </div>
-        <span class="brand-title">KeyForge</span>
+        <span class="brand-title">THE 3D SHOP</span>
       </div>
+
+      <nav class="section-tabs" aria-label="Shop sections">
+        <button type="button" data-section="keychains" class="section-tab active">Keychains</button>
+        <button type="button" data-section="products" class="section-tab">3D Printed Products</button>
+      </nav>
     </div>
   </header>
 
   <main class="shell">
-    <!-- Live 3D Preview -->
+    <!-- Shared Live 3D Preview -->
     <section class="preview-col" aria-label="3D Preview">
       <div class="preview-card">
         <div class="stage-wrap">
-          <canvas id="viewerCanvas" aria-label="Interactive 3D keychain preview"></canvas>
+          <canvas id="viewerCanvas" aria-label="Interactive 3D preview"></canvas>
           <span class="stage-chip" id="dimChip">— × — mm</span>
           <span class="stage-hint">Drag to spin</span>
           <span id="stageBusy" class="stage-busy">Updating…</span>
@@ -44,110 +49,134 @@
       </div>
     </section>
 
-    <!-- 3 Simple Vertical Steps -->
     <div class="steps-col">
-      <!-- STEP 1: NAME & ICON -->
-      <section id="step-1" class="step-card">
-        <div class="step-head">
-          <span class="step-num">1</span>
-          <h2 class="step-title">Name &amp; Icon</h2>
-        </div>
+      <!-- SECTION 1: CUSTOM KEYCHAINS -->
+      <div id="keychainSection" class="section-stack">
+        <!-- STEP 1: NAME & ICON -->
+        <section id="step-1" class="step-card">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <h2 class="step-title">Name &amp; Icon</h2>
+          </div>
 
-        <div class="field">
-          <label class="field-label" for="inputName">
-            <span>Name</span>
-            <span class="field-hint"><span id="nameLen">4</span>/14</span>
-          </label>
-          <input id="inputName" class="text-input" type="text" maxlength="14" value="MAYA" placeholder="Type a name" />
-        </div>
-
-        <label class="field" for="textSizeSlider">
-          <span class="field-label"><span>Text Size</span><span class="field-hint" id="textSizeVal">13.5 mm</span></span>
-          <input id="textSizeSlider" type="range" min="10" max="20" step="0.5" value="13.5" class="slider-input" />
-        </label>
-
-        <div class="field">
-          <span class="field-label">Font</span>
-          <div id="fontGrid" class="grid-3"></div>
-        </div>
-
-        <div class="field">
-          <span class="field-label">Icon <span class="field-hint" id="iconPriceHint">optional</span></span>
-          <div id="iconGrid" class="grid-4"></div>
-        </div>
-
-        <div id="iconPosField" class="field-group">
           <div class="field">
-            <span class="field-label">Icon Side</span>
-            <div class="grid-2">
-              <button type="button" data-ipos="left" class="opt-btn active">Left of Name</button>
-              <button type="button" data-ipos="right" class="opt-btn">Right of Name</button>
+            <label class="field-label" for="inputName">
+              <span>Name</span>
+              <span class="field-hint"><span id="nameLen">4</span>/14</span>
+            </label>
+            <input id="inputName" class="text-input" type="text" maxlength="14" value="MAYA" placeholder="Type a name" />
+          </div>
+
+          <label class="field" for="textSizeSlider">
+            <span class="field-label"><span>Text Size</span><span class="field-hint" id="textSizeVal">13.5 mm</span></span>
+            <input id="textSizeSlider" type="range" min="10" max="20" step="0.5" value="13.5" class="slider-input" />
+          </label>
+
+          <div class="field">
+            <span class="field-label">Font</span>
+            <div id="fontGrid" class="grid-3"></div>
+          </div>
+
+          <div class="field">
+            <span class="field-label">Icon <span class="field-hint" id="iconPriceHint">optional</span></span>
+            <div id="iconGrid" class="grid-4"></div>
+          </div>
+
+          <div id="iconPosField" class="field-group">
+            <div class="field">
+              <span class="field-label">Icon Side</span>
+              <div class="grid-2">
+                <button type="button" data-ipos="left" class="opt-btn active">Left of Name</button>
+                <button type="button" data-ipos="right" class="opt-btn">Right of Name</button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <!-- STEP 2: SHAPE, HOLE & COLORS -->
-      <section id="step-2" class="step-card">
-        <div class="step-head">
-          <span class="step-num">2</span>
-          <h2 class="step-title">Shape, Hole &amp; Colors</h2>
-        </div>
-
-        <div class="field">
-          <span class="field-label">Shape</span>
-          <div id="shapeGrid" class="grid-3"></div>
-        </div>
-
-        <label class="field" for="roundnessSlider">
-          <span class="field-label"><span>Roundness</span><span class="field-hint" id="roundnessVal">50%</span></span>
-          <input id="roundnessSlider" type="range" min="0" max="100" step="5" value="50" class="slider-input" />
-        </label>
-
-        <div class="toggle-row">
-          <div>
-            <div class="toggle-title">Outer Border</div>
-            <div class="field-hint" id="borderPriceHint">optional raised rim</div>
+        <!-- STEP 2: SHAPE, HOLE & COLORS -->
+        <section id="step-2" class="step-card">
+          <div class="step-head">
+            <span class="step-num">2</span>
+            <h2 class="step-title">Shape, Hole &amp; Colors</h2>
           </div>
-          <label class="switch switch-primary" aria-label="Toggle raised outer border">
-            <input id="borderToggle" type="checkbox" />
-            <span class="switch-track"></span>
+
+          <div class="field">
+            <span class="field-label">Shape</span>
+            <div id="shapeGrid" class="grid-3"></div>
+          </div>
+
+          <label class="field" for="roundnessSlider">
+            <span class="field-label"><span>Roundness</span><span class="field-hint" id="roundnessVal">50%</span></span>
+            <input id="roundnessSlider" type="range" min="0" max="100" step="5" value="50" class="slider-input" />
           </label>
-        </div>
 
-        <div class="field">
-          <span class="field-label">Keyring Hole</span>
-          <div id="holeGrid" class="grid-4">
-            <button type="button" data-hpos="left" class="opt-btn active">Left</button>
-            <button type="button" data-hpos="top-center" class="opt-btn">Top</button>
-            <button type="button" data-hpos="right" class="opt-btn">Right</button>
-            <button type="button" data-hpos="none" class="opt-btn">No Hole</button>
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Outer Border</div>
+              <div class="field-hint" id="borderPriceHint">optional raised rim</div>
+            </div>
+            <label class="switch switch-primary" aria-label="Toggle raised outer border">
+              <input id="borderToggle" type="checkbox" />
+              <span class="switch-track"></span>
+            </label>
           </div>
-        </div>
 
-        <div class="field">
-          <span class="field-label"><span>Base Color</span><span class="field-hint" id="lblColorBase">Black</span></span>
-          <div id="swatchesBase" class="swatch-row"></div>
-        </div>
+          <div class="field">
+            <span class="field-label">Keyring Hole</span>
+            <div id="holeGrid" class="grid-4">
+              <button type="button" data-hpos="left" class="opt-btn active">Left</button>
+              <button type="button" data-hpos="top-center" class="opt-btn">Top</button>
+              <button type="button" data-hpos="right" class="opt-btn">Right</button>
+              <button type="button" data-hpos="none" class="opt-btn">No Hole</button>
+            </div>
+          </div>
 
-        <div class="field">
-          <span class="field-label"><span>Text Color</span><span class="field-hint" id="lblColorText">White</span></span>
-          <div id="swatchesText" class="swatch-row"></div>
-        </div>
+          <div class="field">
+            <span class="field-label"><span>Base Color</span><span class="field-hint" id="lblColorBase">Black</span></span>
+            <div id="swatchesBase" class="swatch-row"></div>
+          </div>
 
-        <div id="iconColorField" class="field">
-          <span class="field-label"><span>Icon Color</span><span class="field-hint" id="lblColorIcon">Yellow</span></span>
-          <div id="swatchesIcon" class="swatch-row"></div>
-        </div>
+          <div class="field">
+            <span class="field-label"><span>Text Color</span><span class="field-hint" id="lblColorText">White</span></span>
+            <div id="swatchesText" class="swatch-row"></div>
+          </div>
 
-        <div id="rimColorField" class="field hidden">
-          <span class="field-label"><span>Border Color</span><span class="field-hint" id="lblColorRim">Blue</span></span>
-          <div id="swatchesRim" class="swatch-row"></div>
-        </div>
-      </section>
+          <div id="iconColorField" class="field">
+            <span class="field-label"><span>Icon Color</span><span class="field-hint" id="lblColorIcon">Yellow</span></span>
+            <div id="swatchesIcon" class="swatch-row"></div>
+          </div>
 
-      <!-- STEP 3: ORDER REQUEST -->
-      <section id="step-3" class="step-card">
+          <div id="rimColorField" class="field hidden">
+            <span class="field-label"><span>Border Color</span><span class="field-hint" id="lblColorRim">Blue</span></span>
+            <div id="swatchesRim" class="swatch-row"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- SECTION 2: 3D PRINTED PRODUCTS -->
+      <div id="productsSection" class="section-stack hidden">
+        <section class="step-card">
+          <div class="step-head">
+            <span class="step-num">1</span>
+            <h2 class="step-title">Choose a Product</h2>
+          </div>
+          <div id="productGrid" class="product-grid"></div>
+        </section>
+
+        <section class="step-card">
+          <div class="step-head">
+            <span class="step-num">2</span>
+            <h2 class="step-title">Pick Color</h2>
+          </div>
+          <div class="field">
+            <span class="field-label"><span>Product Color</span><span class="field-hint" id="lblColorProduct">Black</span></span>
+            <div id="swatchesProduct" class="swatch-row"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- SHARED STEP 3: ORDER REQUEST -->
+      <section id="orderStep" class="step-card">
         <div class="step-head">
           <span class="step-num">3</span>
           <h2 class="step-title">Request Order</h2>
@@ -176,6 +205,7 @@
           </div>
 
           <div class="summary-box">
+            <div class="summary-row"><span class="lbl" id="sumItemLabel">Item</span><span class="val" id="sumItem">Custom Keychain</span></div>
             <div class="summary-row"><span class="lbl">Colors</span><span class="val" id="sumColors">—</span></div>
             <div class="price-total-line">
               <span class="lbl-strong">Estimated Total <span class="field-hint" id="sumUnit"></span></span>
@@ -217,6 +247,6 @@
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231h"></script>
+  <script type="module" src="./js/app.js?v=20261231i"></script>
 </body>
 </html>

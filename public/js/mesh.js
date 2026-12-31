@@ -1561,7 +1561,7 @@ export function generateKeychainParts(state, options = {}) {
 }
 
 // -------------------- BINARY STL & VOLUME HELPERS --------------------
-export function meshToBinarySTL(tris, headerText = 'KeyForge Custom Keychain STL') {
+export function meshToBinarySTL(tris, headerText = 'THE 3D SHOP STL') {
   const triCount = Math.floor(tris.length / 9);
   const buf = new ArrayBuffer(84 + triCount * 50);
   const view = new DataView(buf);

@@ -79,6 +79,40 @@ export const ICONS = [
   { id: 'bolt', label: 'Bolt', src: './icons/lightning.png' }
 ];
 
+// Fallback products shown only if server.py /api/products is unavailable
+export const FALLBACK_PRODUCTS = [
+  {
+    id: 'phone-stand',
+    name: 'Minimalist Phone Stand',
+    description: 'Sleek angled desk stand for phones with a sturdy front lip.',
+    price: 180.00,
+    stl: 'phone-stand.stl',
+    stl_url: '/products/phone-stand.stl',
+    default_color: '#1e293b',
+    dimensions_mm: { width: 76.0, depth: 70.0, height: 56.0 }
+  },
+  {
+    id: 'planter-pot',
+    name: 'Low-Poly Desk Planter',
+    description: 'Faceted geometric pot for small succulents or desk pens.',
+    price: 220.00,
+    stl: 'planter-pot.stl',
+    stl_url: '/products/planter-pot.stl',
+    default_color: '#d6c2a5',
+    dimensions_mm: { width: 60.9, depth: 64.0, height: 52.0 }
+  },
+  {
+    id: 'cable-clip',
+    name: '3-Slot Cable Clip',
+    description: 'Tidy desk organizer clip that holds up to three charging cables.',
+    price: 60.00,
+    stl: 'cable-clip.stl',
+    stl_url: '/products/cable-clip.stl',
+    default_color: '#2563eb',
+    dimensions_mm: { width: 56.0, depth: 22.0, height: 13.5 }
+  }
+];
+
 export const DEFAULT_STATE = {
   name: 'MAYA',
   line2: '',

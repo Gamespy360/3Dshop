@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-KeyForge Custom Keychain Order Server (Zero External Dependencies)
-- Serves static mobile-first frontend from ./public
-- Reads editable placeholder pricing from ./config/pricing.json
-- Saves order requests + real binary STL files + color/NFC print sheet
+THE 3D SHOP Order Server (Zero External Dependencies)
+- Serves static mobile-first storefront from ./public (Keychains + 3D Printed Products)
+- Reads editable pricing from ./config/pricing.json and catalog from ./config/products.json
+- Saves order requests + binary STL files + color/print sheet
   into ./orders/<CustomerName>_<YYYY-MM-DD>/
-- Provides Orders API + ZIP / individual file downloads
+- Provides admin-only Orders API + ZIP / individual file downloads
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import sys
 import zipfile
 from http import HTTPStatus
@@ -30,12 +31,14 @@ from urllib.parse import parse_qs, unquote, urlparse
 ROOT_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = ROOT_DIR / "public"
 CONFIG_PATH = ROOT_DIR / "config" / "pricing.json"
+PRODUCTS_CONFIG_PATH = ROOT_DIR / "config" / "products.json"
+PRODUCTS_DIR = PUBLIC_DIR / "products"
 ADMIN_CONFIG_PATH = ROOT_DIR / "config" / "admin.json"
 ORDERS_DIR = Path(os.environ.get("ORDERS_DIR", str(ROOT_DIR / "orders"))).resolve()
 
 
 def load_admin_password() -> str:
-    env_pw = os.environ.get("KEYFORGE_ADMIN_PASSWORD", "").strip()
+    env_pw = (os.environ.get("SHOP_ADMIN_PASSWORD") or os.environ.get("KEYFORGE_ADMIN_PASSWORD") or "").strip()
     if env_pw:
         return env_pw
     if ADMIN_CONFIG_PATH.exists():
@@ -85,61 +88,97 @@ def unique_order_dir(customer_name: str, date_str: str) -> Path:
     return candidate
 
 
+def load_products() -> list[dict[str, Any]]:
+    if not PRODUCTS_CONFIG_PATH.exists():
+        return []
+    data = json.loads(PRODUCTS_CONFIG_PATH.read_text(encoding="utf-8"))
+    items = data.get("products") if isinstance(data, dict) else []
+    out: list[dict[str, Any]] = []
+    for p in items or []:
+        if not isinstance(p, dict):
+            continue
+        stl_name = str(p.get("stl", "")).strip()
+        if not stl_name or not SAFE_FILE_RE.match(stl_name):
+            continue
+        item = dict(p)
+        item["stl_url"] = f"/products/{stl_name}"
+        item["exists"] = (PRODUCTS_DIR / stl_name).is_file()
+        out.append(item)
+    return out
+
+
 def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
     cust = order.get("customer", {})
     design = order.get("design", {})
+    product = order.get("product", {}) or {}
     dims = order.get("dimensions_mm", {})
     colors = order.get("colors", {})
     nfc = design.get("nfc", {}) or {}
     pricing = order.get("pricing", {})
     files = order.get("saved_files", [])
+    is_product = order.get("order_type") == "product" or bool(product.get("id"))
 
+    qty = product.get("qty", 1) if is_product else design.get("qty", 1)
     lines = [
         "====================================================",
-        "  KEYFORGE — CUSTOM KEYCHAIN ORDER SHEET",
+        "  THE 3D SHOP — ORDER SHEET",
         "====================================================",
         f"Folder       : {folder_name}",
+        f"Type         : {'3D Printed Product' if is_product else 'Custom Keychain'}",
         f"Date         : {order.get('submitted_at', '')}",
         f"Order ID     : {order.get('order_id', '')}",
         "",
         "--- CUSTOMER ---",
         f"Name         : {cust.get('name', '')}",
         f"Phone / WA   : {cust.get('phone', '') or '—'}",
-        f"Quantity     : {design.get('qty', 1)}",
+        f"Quantity     : {qty}",
         f"Est. Price   : {pricing.get('currency', 'Tk ')}{pricing.get('total_price', 0):.2f} ({pricing.get('currency', 'Tk ')}{pricing.get('unit_price', 0):.2f} ea — placeholder)",
         f"Notes        : {cust.get('notes', '') or '—'}",
         "",
-        "--- DESIGN ---",
-        f"Name Text    : {design.get('name', '')}  ({design.get('font_label') or design.get('font', 'fredoka')}, {design.get('fontSize', 13.5)} mm)",
-        f"Base Height  : {design.get('baseThick', 2.8)} mm",
-        f"Raised Height: {design.get('raiseHeight', 1.4)} mm (text, icon & border)",
-        f"Outer Border : {'Yes' if design.get('rimEnabled') else 'No'}",
-        f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 'auto')} mm height, gap {design.get('iconGap', 'auto')} mm)" if design.get('icon', 'none') != 'none' else ""),
-        f"Shape        : {design.get('shape', 'contour')} ({design.get('roundness', 50)}% round)",
-        f"Keyring Hole : {design.get('holePos', 'left')}",
-        f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('height', 0):.1f} x {dims.get('depth', 0):.1f} mm",
-        "",
-        "--- COLORS (PER STL FILE) ---",
     ]
+
+    if is_product:
+        lines.extend([
+            "--- PRODUCT ---",
+            f"Item         : {product.get('name', '')}  [{product.get('stl', '—')}]",
+            f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('depth', 0):.1f} x {dims.get('height', 0):.1f} mm",
+            "",
+            "--- COLORS (PER STL FILE) ---",
+        ])
+    else:
+        lines.extend([
+            "--- DESIGN ---",
+            f"Name Text    : {design.get('name', '')}  ({design.get('font_label') or design.get('font', 'fredoka')}, {design.get('fontSize', 13.5)} mm)",
+            f"Base Height  : {design.get('baseThick', 2.8)} mm",
+            f"Raised Height: {design.get('raiseHeight', 1.4)} mm (text, icon & border)",
+            f"Outer Border : {'Yes' if design.get('rimEnabled') else 'No'}",
+            f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 'auto')} mm height, gap {design.get('iconGap', 'auto')} mm)" if design.get('icon', 'none') != 'none' else ""),
+            f"Shape        : {design.get('shape', 'contour')} ({design.get('roundness', 50)}% round)",
+            f"Keyring Hole : {design.get('holePos', 'left')}",
+            f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('height', 0):.1f} x {dims.get('depth', 0):.1f} mm",
+            "",
+            "--- COLORS (PER STL FILE) ---",
+        ])
 
     for part_name, meta in colors.items():
         if not meta or not meta.get("used"):
             continue
-        lines.append(f"  * {part_name:<8} -> {meta.get('name', 'Custom'):<10} ({meta.get('hex', '#000000')})  [{meta.get('file', '—')}]")
+        lines.append(f"  * {part_name:<8} -> {meta.get('name', 'Custom'):<12} ({meta.get('hex', '#000000')})  [{meta.get('file', '—')}]")
 
-    lines.extend(["", "--- NFC TAG SLOT ---"])
-    if nfc.get("enabled"):
-        layer_h = float(nfc.get("layer_height", 0.2))
-        pause_z = float(nfc.get("pause_z", 0.0))
-        pause_layer = round(pause_z / layer_h) if layer_h > 0 else 0
-        lines.extend([
-            "  ENABLED (hollow pocket inside base.stl)",
-            f"  Tag Size     : {nfc.get('preset_label', 'NTAG213 NFC Sticker Tag – 27mm Round')} -> pocket {nfc.get('cavity_dia', 0):.1f} mm x {nfc.get('cavity_height', 0):.2f} mm",
-            f"  >> PAUSE AT  : Z = {pause_z:.2f} mm (Layer {pause_layer} @ {layer_h:.2f} mm)",
-            f"  Tag Link/Note: {nfc.get('data_note', '') or '—'}",
-        ])
-    else:
-        lines.append("  None (solid base)")
+    if not is_product:
+        lines.extend(["", "--- NFC TAG SLOT ---"])
+        if nfc.get("enabled"):
+            layer_h = float(nfc.get("layer_height", 0.2))
+            pause_z = float(nfc.get("pause_z", 0.0))
+            pause_layer = round(pause_z / layer_h) if layer_h > 0 else 0
+            lines.extend([
+                "  ENABLED (hollow pocket inside base.stl)",
+                f"  Tag Size     : {nfc.get('preset_label', 'NTAG213 NFC Sticker Tag – 27mm Round')} -> pocket {nfc.get('cavity_dia', 0):.1f} mm x {nfc.get('cavity_height', 0):.2f} mm",
+                f"  >> PAUSE AT  : Z = {pause_z:.2f} mm (Layer {pause_layer} @ {layer_h:.2f} mm)",
+                f"  Tag Link/Note: {nfc.get('data_note', '') or '—'}",
+            ])
+        else:
+            lines.append("  None (solid base)")
 
     lines.extend([
         "",
@@ -156,7 +195,7 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=str(PUBLIC_DIR), **kwargs)
 
     def log_message(self, format: str, *args: Any) -> None:
-        sys.stdout.write(f"[KeyForge] {self.address_string()} - {format % args}\n")
+        sys.stdout.write(f"[3DShop] {self.address_string()} - {format % args}\n")
 
     def end_headers(self) -> None:
         # Prevent stale cached HTML/CSS/JS mismatches after updates
@@ -207,6 +246,13 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
             try:
                 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 self._send_json(cfg)
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=500)
+            return
+
+        if path == "/api/products":
+            try:
+                self._send_json({"products": load_products()})
             except Exception as exc:
                 self._send_json({"error": str(exc)}, status=500)
             return
@@ -310,8 +356,21 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
             self._send_json({"error": "Customer name is required."}, status=400)
             return
 
+        order_type = str(payload.get("order_type") or "keychain").strip().lower()
         stls: dict[str, str] = payload.get("stls") or {}
-        if not stls:
+        product_req = payload.get("product") or {}
+
+        matched_product: dict[str, Any] | None = None
+        if order_type == "product":
+            pid = str(product_req.get("id") or "").strip()
+            for p in load_products():
+                if p.get("id") == pid:
+                    matched_product = p
+                    break
+            if not matched_product or not matched_product.get("exists"):
+                self._send_json({"error": "Selected product was not found."}, status=400)
+                return
+        elif not stls:
             self._send_json({"error": "At least one STL file payload is required."}, status=400)
             return
 
@@ -319,19 +378,27 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
         date_str = now.strftime("%Y-%m-%d")
         order_dir = unique_order_dir(customer_name, date_str)
         folder_name = order_dir.name
-        order_id = f"KF-{now.strftime('%Y%m%d-%H%M%S')}"
+        order_id = f"3DS-{now.strftime('%Y%m%d-%H%M%S')}"
 
         saved_files: list[str] = []
         try:
-            for fname, b64 in stls.items():
-                if not SAFE_FILE_RE.match(fname) or not fname.lower().endswith(".stl"):
-                    continue
-                raw_stl = base64.b64decode(b64)
-                (order_dir / fname).write_bytes(raw_stl)
-                saved_files.append(fname)
+            if order_type == "product" and matched_product is not None:
+                stl_name = str(matched_product["stl"])
+                src_stl = (PRODUCTS_DIR / stl_name).resolve()
+                if PRODUCTS_DIR.resolve() not in src_stl.parents or not src_stl.is_file():
+                    raise ValueError("Product STL file is missing.")
+                shutil.copy2(src_stl, order_dir / stl_name)
+                saved_files.append(stl_name)
+            else:
+                for fname, b64 in stls.items():
+                    if not SAFE_FILE_RE.match(fname) or not fname.lower().endswith(".stl"):
+                        continue
+                    raw_stl = base64.b64decode(b64)
+                    (order_dir / fname).write_bytes(raw_stl)
+                    saved_files.append(fname)
 
             if not saved_files:
-                raise ValueError("No valid STL files were decoded.")
+                raise ValueError("No valid STL files were saved.")
 
             preview_b64 = payload.get("preview_png")
             if isinstance(preview_b64, str) and preview_b64.startswith("data:image/png;base64,"):
@@ -341,11 +408,13 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
 
             record = {
                 "order_id": order_id,
+                "order_type": "product" if order_type == "product" else "keychain",
                 "folder_name": folder_name,
                 "folder_path": str(order_dir),
                 "submitted_at": now.strftime("%Y-%m-%d %H:%M:%S"),
                 "customer": customer,
                 "design": payload.get("design") or {},
+                "product": product_req if order_type == "product" else {},
                 "dimensions_mm": payload.get("dimensions_mm") or {},
                 "colors": payload.get("colors") or {},
                 "pricing": payload.get("pricing") or {},
@@ -377,10 +446,11 @@ def main() -> None:
     server = ThreadingHTTPServer((host, port), KeyForgeHandler)
     pw = load_admin_password()
     print("============================================================")
-    print("  KeyForge Custom Keychain Studio Server")
+    print("  THE 3D SHOP Server")
     print(f"  Local URL   : http://localhost:{port}")
     print(f"  Orders Dir  : {ORDERS_DIR}")
     print(f"  Pricing Cfg : {CONFIG_PATH}")
+    print(f"  Products Cfg: {PRODUCTS_CONFIG_PATH}")
     print(f"  Admin Pass  : {pw}  (edit in {ADMIN_CONFIG_PATH})")
     print("  Press Ctrl+C to stop.")
     print("============================================================")

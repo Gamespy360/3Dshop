@@ -1,6 +1,7 @@
 import {
   DEFAULT_STATE,
   FALLBACK_PRICING,
+  FALLBACK_PRODUCTS,
   FILAMENTS,
   FONTS,
   ICONS,
@@ -17,12 +18,19 @@ import {
   meshToBinarySTL,
   preloadIcons
 } from './mesh.js';
+import { parseSTL } from './stl_loader.js';
 import { KeychainViewer3D } from './viewer3d.js';
 
+let activeSection = 'keychains'; // 'keychains' | 'products'
 let state = structuredClone(DEFAULT_STATE);
 let pricingCfg = structuredClone(FALLBACK_PRICING);
-let serverOnline = false;
+let products = structuredClone(FALLBACK_PRODUCTS);
+let selectedProductId = products[0]?.id || '';
+let productColor = products[0]?.default_color || FILAMENTS[0].hex;
+const stlCache = new Map(); // stl_url -> { positions, dimensions_mm }
+
 let latestGenerated = null;
+let latestProductMesh = null;
 let rebuildTimer = null;
 
 const $ = id => document.getElementById(id);
@@ -51,23 +59,34 @@ function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function getSelectedProduct() {
+  return products.find(p => p.id === selectedProductId) || products[0] || null;
+}
+
 function calcPrice() {
   const c = pricingCfg;
   const cur = c.currency_symbol || 'Tk ';
-  let unit = Number(c.base_keychain || 7.5);
-  if (state.icon !== 'none') unit += Number(c.icon_addon || 0);
-  if (state.rimEnabled) unit += Number(c.border_addon || 0);
+  let unit = 0;
+
+  if (activeSection === 'products') {
+    const prod = getSelectedProduct();
+    unit = Number(prod?.price || 0);
+  } else {
+    unit = Number(c.base_keychain || 7.5);
+    if (state.icon !== 'none') unit += Number(c.icon_addon || 0);
+    if (state.rimEnabled) unit += Number(c.border_addon || 0);
+  }
 
   let discount = 0;
   const tiers = (c.bulk_discounts || []).slice().sort((a, b) => b.min_qty - a.min_qty);
   for (const t of tiers) {
     if (state.qty >= t.min_qty) { discount = Number(t.discount || 0); break; }
   }
-  const finalUnit = Math.max(2, +(unit * (1 - discount)).toFixed(2));
+  const finalUnit = Math.max(0, +(unit * (1 - discount)).toFixed(2));
   return { currency: cur, unitPrice: finalUnit, totalPrice: +(finalUnit * state.qty).toFixed(2), discount };
 }
 
-function buildColorsMeta() {
+function buildKeychainColorsMeta() {
   return {
     Base: { used: true, name: findFilamentName(state.baseColor), hex: state.baseColor, file: 'base.stl' },
     Text: { used: true, name: findFilamentName(state.textColor), hex: state.textColor, file: 'text.stl' },
@@ -78,17 +97,26 @@ function buildColorsMeta() {
 
 async function connectServer() {
   try {
-    const res = await fetch('/api/config', { cache: 'no-store' });
-    if (res.ok) {
-      pricingCfg = await res.json();
-      serverOnline = true;
-      renderQtyOptions();
-      updateReadouts();
-      return;
+    const [cfgRes, prodRes] = await Promise.all([
+      fetch('/api/config', { cache: 'no-store' }),
+      fetch('/api/products', { cache: 'no-store' })
+    ]);
+    if (cfgRes.ok) {
+      pricingCfg = await cfgRes.json();
     }
-  } catch { /* offline fallback */ }
-  serverOnline = false;
+    if (prodRes.ok) {
+      const data = await prodRes.json();
+      if (Array.isArray(data.products) && data.products.length) {
+        products = data.products.filter(p => p.exists !== false);
+        if (products.length && !products.some(p => p.id === selectedProductId)) {
+          selectedProductId = products[0].id;
+          productColor = products[0].default_color || FILAMENTS[0].hex;
+        }
+      }
+    }
+  } catch { /* fallback defaults remain active */ }
   renderQtyOptions();
+  renderProductsGrid();
   updateReadouts();
 }
 
@@ -103,12 +131,35 @@ function renderQtyOptions() {
   sel.value = prev;
 }
 
+function renderProductsGrid() {
+  const cur = pricingCfg.currency_symbol || 'Tk ';
+  if (!products.length) {
+    $('productGrid').innerHTML = `<div class="empty-products">No 3D printed products added yet.</div>`;
+    return;
+  }
+  $('productGrid').innerHTML = products.map(p => {
+    const dims = p.dimensions_mm || {};
+    const dimText = (dims.width && dims.depth && dims.height)
+      ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
+      : '';
+    return `
+      <button type="button" data-product="${escapeHtml(p.id)}" class="product-card ${p.id === selectedProductId ? 'active' : ''}">
+        <div class="product-card-body">
+          <div class="product-name">${escapeHtml(p.name)}</div>
+          ${p.description ? `<div class="product-desc">${escapeHtml(p.description)}</div>` : ''}
+          ${dimText ? `<div class="product-dims">${escapeHtml(dimText)} · 3D preview</div>` : ''}
+        </div>
+        <div class="product-price">${escapeHtml(cur)}${Number(p.price || 0).toFixed(2)}</div>
+      </button>`;
+  }).join('');
+}
+
 async function ensureFontLoaded(fontId) {
   if (!document.fonts || !document.fonts.load) return;
   const f = getFontDef(fontId);
   try {
     await document.fonts.load(`${f.weight} 48px ${f.css}`, state.name || 'MAYA');
-  } catch { /* fallback to system font gracefully */ }
+  } catch { /* fallback gracefully */ }
 }
 
 function preloadAllFonts() {
@@ -116,7 +167,9 @@ function preloadAllFonts() {
     ? Promise.all(FONTS.map(f => document.fonts.load(`${f.weight} 32px ${f.css}`, 'Abc').catch(() => null)))
         .then(() => ensureFontLoaded(state.font))
     : Promise.resolve();
-  Promise.all([fontJob, preloadIcons(ICONS)]).then(() => rebuildMesh());
+  Promise.all([fontJob, preloadIcons(ICONS)]).then(() => {
+    if (activeSection === 'keychains') rebuildMesh();
+  });
 }
 
 function renderStaticGrids() {
@@ -163,6 +216,19 @@ function renderStaticGrids() {
     scheduleRebuild(true);
   });
 
+  $('productGrid').addEventListener('click', async e => {
+    const b = e.target.closest('[data-product]');
+    if (!b) return;
+    const prod = products.find(p => p.id === b.dataset.product);
+    if (!prod) return;
+    selectedProductId = prod.id;
+    if (prod.default_color && FILAMENTS.some(f => f.hex.toLowerCase() === prod.default_color.toLowerCase())) {
+      productColor = prod.default_color;
+    }
+    syncUI();
+    await loadSelectedProduct3D(true);
+  });
+
   [
     ['swatchesBase', 'baseColor'],
     ['swatchesText', 'textColor'],
@@ -180,10 +246,27 @@ function renderStaticGrids() {
     });
   });
 
+  $('swatchesProduct').innerHTML = FILAMENTS.map(f => `<button type="button" class="swatch" data-hex="${f.hex}" title="${f.name}" aria-label="${f.name}" style="background:${f.hex}"></button>`).join('');
+  $('swatchesProduct').addEventListener('click', e => {
+    const b = e.target.closest('[data-hex]');
+    if (!b) return;
+    productColor = b.dataset.hex;
+    syncUI();
+    viewer.updatePartColor('product', productColor);
+    updateReadouts();
+  });
+
   renderQtyOptions();
+  renderProductsGrid();
 }
 
 function syncUI() {
+  document.querySelectorAll('[data-section]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.section === activeSection);
+  });
+  $('keychainSection').classList.toggle('hidden', activeSection !== 'keychains');
+  $('productsSection').classList.toggle('hidden', activeSection !== 'products');
+
   const hasIcon = state.icon !== 'none';
   $('iconPosField').classList.toggle('hidden', !hasIcon);
   $('iconColorField').classList.toggle('hidden', !hasIcon);
@@ -200,16 +283,19 @@ function syncUI() {
   $('roundnessSlider').value = String(state.roundness);
   $('roundnessVal').textContent = `${state.roundness}%`;
   document.querySelectorAll('[data-hpos]').forEach(b => b.classList.toggle('active', b.dataset.hpos === state.holePos));
+  document.querySelectorAll('[data-product]').forEach(b => b.classList.toggle('active', b.dataset.product === selectedProductId));
 
   $('lblColorBase').textContent = findFilamentName(state.baseColor);
   $('lblColorText').textContent = findFilamentName(state.textColor);
   $('lblColorIcon').textContent = findFilamentName(state.iconColor);
   $('lblColorRim').textContent = findFilamentName(state.rimColor);
+  $('lblColorProduct').textContent = findFilamentName(productColor);
   [
     ['swatchesBase', state.baseColor],
     ['swatchesText', state.textColor],
     ['swatchesIcon', state.iconColor],
-    ['swatchesRim', state.rimColor]
+    ['swatchesRim', state.rimColor],
+    ['swatchesProduct', productColor]
   ].forEach(([id, val]) => {
     $(id).querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.hex.toLowerCase() === val.toLowerCase()));
   });
@@ -217,17 +303,21 @@ function syncUI() {
 
 function scheduleRebuild(immediate = false) {
   updateReadouts();
+  if (activeSection !== 'keychains') return;
   clearTimeout(rebuildTimer);
   rebuildTimer = setTimeout(() => rebuildMesh(), immediate ? 30 : 120);
 }
 
 function rebuildMesh() {
+  if (activeSection !== 'keychains') return;
   $('stageBusy').classList.add('show');
   requestAnimationFrame(() => {
     try {
       const gen = generateKeychainParts(state, { highRes: false });
       latestGenerated = gen;
       viewer.setScene(gen, state, { color: '#cbd5e1' });
+      viewer.fitCamera();
+      viewer.render();
       updateReadouts(gen);
     } catch (err) {
       console.error(err);
@@ -238,10 +328,72 @@ function rebuildMesh() {
   });
 }
 
+async function loadSelectedProduct3D(refit = true) {
+  const prod = getSelectedProduct();
+  if (!prod) {
+    latestProductMesh = null;
+    updateReadouts();
+    return;
+  }
+  const url = prod.stl_url || `/products/${prod.stl}`;
+  $('stageBusy').classList.add('show');
+  try {
+    let parsed = stlCache.get(url);
+    if (!parsed) {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) throw new Error('Could not load 3D preview model.');
+      const buf = await res.arrayBuffer();
+      parsed = parseSTL(buf);
+      stlCache.set(url, parsed);
+    }
+    latestProductMesh = parsed;
+    if (activeSection === 'products') {
+      viewer.setSingleMesh(parsed.positions, productColor, parsed.dimensions_mm, { refit });
+    }
+    updateReadouts();
+  } catch (err) {
+    console.error(err);
+    toast(err.message || 'Could not load 3D preview.', true);
+  } finally {
+    $('stageBusy').classList.remove('show');
+  }
+}
+
+async function switchSection(next) {
+  if (next === activeSection) return;
+  activeSection = next;
+  syncUI();
+  updateReadouts();
+  if (activeSection === 'products') {
+    await loadSelectedProduct3D(true);
+  } else {
+    viewer.setCameraPreset('iso');
+    rebuildMesh();
+  }
+  document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b.dataset.cam === 'iso'));
+}
+
 function updateReadouts(gen = latestGenerated) {
-  const L = gen ? gen.layout : computeLayout(state);
   const p = calcPrice();
 
+  if (activeSection === 'products') {
+    const prod = getSelectedProduct();
+    const dims = latestProductMesh?.dimensions_mm || prod?.dimensions_mm || {};
+    const dimLabel = (dims.width && dims.depth && dims.height)
+      ? `${Number(dims.width).toFixed(0)} × ${Number(dims.depth).toFixed(0)} × ${Number(dims.height).toFixed(0)} mm`
+      : '—';
+    $('dimChip').textContent = dimLabel;
+    $('sumItemLabel').textContent = 'Product';
+    $('sumItem').textContent = prod ? prod.name : '—';
+    $('sumColors').innerHTML = `<span class="color-dot-inline" style="background:${productColor}"></span>${findFilamentName(productColor)}`;
+    $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
+    $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
+    $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
+    $('bbMeta').textContent = prod ? `${prod.name}` : '3D print';
+    return;
+  }
+
+  const L = gen ? gen.layout : computeLayout(state);
   $('nameLen').textContent = String(state.name.length);
   $('dimChip').textContent = `${L.totalW.toFixed(0)} × ${L.totalH.toFixed(0)} mm`;
   $('iconPriceHint').textContent = pricingCfg.icon_addon > 0 ? `+${p.currency}${Number(pricingCfg.icon_addon).toFixed(2)}` : 'optional';
@@ -253,6 +405,8 @@ function updateReadouts(gen = latestGenerated) {
   ];
   if (state.icon !== 'none') colorParts.push(`<span class="color-dot-inline" style="background:${state.iconColor}"></span>${findFilamentName(state.iconColor)}`);
   if (state.rimEnabled) colorParts.push(`<span class="color-dot-inline" style="background:${state.rimColor}"></span>${findFilamentName(state.rimColor)}`);
+  $('sumItemLabel').textContent = 'Item';
+  $('sumItem').textContent = `Custom Keychain (${(state.name || 'MAYA').trim() || 'MAYA'})`;
   $('sumColors').innerHTML = colorParts.join(' · ');
   $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
   $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
@@ -260,24 +414,25 @@ function updateReadouts(gen = latestGenerated) {
   $('bbMeta').textContent = `${L.totalW.toFixed(0)}×${L.totalH.toFixed(0)} mm`;
 }
 
-function buildExportPackage(customerInfo) {
+function buildKeychainExportPackage(customerInfo) {
   const highGen = generateKeychainParts(state, { highRes: true });
   const L = highGen.layout;
   const p = calcPrice();
   const folderName = `${sanitizeFolderName(customerInfo.name)}_${todayStr()}`;
 
   const stlBytes = {};
-  if (highGen.parts.base.length) stlBytes['base.stl'] = meshToBinarySTL(highGen.parts.base, `KeyForge Base ${L.nameStr}`);
-  if (highGen.parts.text.length) stlBytes['text.stl'] = meshToBinarySTL(highGen.parts.text, `KeyForge Text ${L.nameStr}`);
-  if (highGen.parts.icon.length) stlBytes['icon.stl'] = meshToBinarySTL(highGen.parts.icon, `KeyForge Icon ${state.icon}`);
-  if (highGen.parts.rim.length) stlBytes['rim.stl'] = meshToBinarySTL(highGen.parts.rim, `KeyForge Border ${L.nameStr}`);
-  if (highGen.parts.combined_all.length) stlBytes['combined_all.stl'] = meshToBinarySTL(highGen.parts.combined_all, `KeyForge Combined ${L.nameStr}`);
+  if (highGen.parts.base.length) stlBytes['base.stl'] = meshToBinarySTL(highGen.parts.base, `THE 3D SHOP Base ${L.nameStr}`);
+  if (highGen.parts.text.length) stlBytes['text.stl'] = meshToBinarySTL(highGen.parts.text, `THE 3D SHOP Text ${L.nameStr}`);
+  if (highGen.parts.icon.length) stlBytes['icon.stl'] = meshToBinarySTL(highGen.parts.icon, `THE 3D SHOP Icon ${state.icon}`);
+  if (highGen.parts.rim.length) stlBytes['rim.stl'] = meshToBinarySTL(highGen.parts.rim, `THE 3D SHOP Border ${L.nameStr}`);
+  if (highGen.parts.combined_all.length) stlBytes['combined_all.stl'] = meshToBinarySTL(highGen.parts.combined_all, `THE 3D SHOP Combined ${L.nameStr}`);
 
   return {
     folderName,
     stlBytes,
     previewPng: viewer.capturePNG(),
     payload: {
+      order_type: 'keychain',
       customer: customerInfo,
       design: {
         name: state.name,
@@ -298,9 +453,32 @@ function buildExportPackage(customerInfo) {
         nfc: { enabled: false }
       },
       dimensions_mm: { width: L.totalW, height: L.totalH, depth: L.totalZ },
-      colors: buildColorsMeta(),
+      colors: buildKeychainColorsMeta(),
       pricing: { currency: p.currency, unit_price: p.unitPrice, total_price: p.totalPrice, placeholder: true }
     }
+  };
+}
+
+function buildProductOrderPayload(customerInfo) {
+  const prod = getSelectedProduct();
+  if (!prod) throw new Error('Please choose a product first.');
+  const p = calcPrice();
+  const dims = latestProductMesh?.dimensions_mm || prod.dimensions_mm || { width: 0, depth: 0, height: 0 };
+  return {
+    order_type: 'product',
+    customer: customerInfo,
+    product: {
+      id: prod.id,
+      name: prod.name,
+      stl: prod.stl,
+      qty: state.qty
+    },
+    dimensions_mm: dims,
+    colors: {
+      Product: { used: true, name: findFilamentName(productColor), hex: productColor, file: prod.stl }
+    },
+    pricing: { currency: p.currency, unit_price: p.unitPrice, total_price: p.totalPrice, placeholder: true },
+    preview_png: viewer.capturePNG()
   };
 }
 
@@ -316,18 +494,26 @@ async function handleOrderSubmit(e) {
 
   try {
     await new Promise(r => setTimeout(r, 20));
-    const pkg = buildExportPackage({ name, phone, notes: $('custNotes').value.trim() });
+    const customerInfo = { name, phone, notes: $('custNotes').value.trim() };
 
-    const stlsB64 = {};
-    for (const [f, bytes] of Object.entries(pkg.stlBytes)) stlsB64[f] = bytesToBase64(bytes);
+    let payload;
+    if (activeSection === 'products') {
+      payload = buildProductOrderPayload(customerInfo);
+    } else {
+      const pkg = buildKeychainExportPackage(customerInfo);
+      const stlsB64 = {};
+      for (const [f, bytes] of Object.entries(pkg.stlBytes)) stlsB64[f] = bytesToBase64(bytes);
+      payload = { ...pkg.payload, stls: stlsB64, preview_png: pkg.previewPng };
+    }
+
     const res = await fetch('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...pkg.payload, stls: stlsB64, preview_png: pkg.previewPng })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Could not submit order.');
-    showConfirmation(pkg, data);
+    showConfirmation(payload, data);
   } catch (err) {
     console.error(err);
     toast(err.message || 'Could not connect to server. Please try again.', true);
@@ -337,8 +523,13 @@ async function handleOrderSubmit(e) {
   }
 }
 
-function showConfirmation(pkg, serverData) {
-  const { customer, design, colors, pricing } = pkg.payload;
+function showConfirmation(payload, serverData) {
+  const { customer, design, product, colors, pricing } = payload;
+  const isProduct = payload.order_type === 'product';
+  const itemLine = isProduct
+    ? `${escapeHtml(product.name)} · Qty ${product.qty}`
+    : `${escapeHtml(design.name)} (${escapeHtml(design.font_label || design.font)}) · Qty ${design.qty}`;
+
   $('confirmBody').innerHTML = `
     <div class="ok-banner">
       Thank you, <strong>${escapeHtml(customer.name)}</strong>! Your order request has been received.
@@ -346,7 +537,7 @@ function showConfirmation(pkg, serverData) {
     <div class="summary-box">
       <div class="summary-row"><span class="lbl">Order ID</span><span class="val mono-sm">${escapeHtml(serverData.order_id || 'Received')}</span></div>
       <div class="summary-row"><span class="lbl">Name / Phone</span><span class="val">${escapeHtml(customer.name)} · ${escapeHtml(customer.phone)}</span></div>
-      <div class="summary-row"><span class="lbl">Design</span><span class="val">${escapeHtml(design.name)} (${escapeHtml(design.font_label || design.font)}) · Qty ${design.qty}</span></div>
+      <div class="summary-row"><span class="lbl">${isProduct ? 'Product' : 'Design'}</span><span class="val">${itemLine}</span></div>
       <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `${k}: ${m.name}`).join(', ')}</span></div>
       <div class="price-total-line">
         <span class="lbl-strong">Estimated Total</span>
@@ -359,6 +550,10 @@ function showConfirmation(pkg, serverData) {
 }
 
 function bindEvents() {
+  document.querySelectorAll('[data-section]').forEach(btn => {
+    btn.addEventListener('click', () => switchSection(btn.dataset.section));
+  });
+
   document.querySelectorAll('[data-cam]').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('active', b === btn));
@@ -389,9 +584,9 @@ function bindEvents() {
   $('qtySelect').addEventListener('change', e => { state.qty = +e.target.value; updateReadouts(); });
   $('orderForm').addEventListener('submit', handleOrderSubmit);
 
-  $('jumpOrderBtn').addEventListener('click', () => $('step-3').scrollIntoView({ behavior: 'smooth' }));
+  $('jumpOrderBtn').addEventListener('click', () => $('orderStep').scrollIntoView({ behavior: 'smooth' }));
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('step-3'));
+    new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('orderStep'));
   }
 
   $('closeConfirmBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));

@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>KeyForge Admin — Orders</title>
-  <link rel="stylesheet" href="./styles.css?v=20261231h" />
+  <title>THE 3D SHOP Admin — Orders</title>
+  <link rel="stylesheet" href="./styles.css?v=20261231i" />
   <style>
     body { padding-bottom: 32px; }
     .admin-wrap { max-width: 780px; margin: 0 auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; }
@@ -27,7 +27,7 @@
             <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
           </svg>
         </div>
-        <span class="brand-title">KeyForge Admin</span>
+        <span class="brand-title">THE 3D SHOP Admin</span>
       </div>
       <div class="admin-actions" id="authedActions" style="display:none;">
         <button id="refreshBtn" type="button" class="icon-btn">Refresh</button>
@@ -108,11 +108,18 @@
         $('ordersContainer').innerHTML = orders.map(o => {
           const cust = o.customer || {};
           const d = o.design || {};
+          const prod = o.product || {};
+          const isProduct = o.order_type === 'product' || Boolean(prod.id);
           const nfc = d.nfc || {};
           const dims = o.dimensions_mm || {};
           const pricing = o.pricing || {};
           const colors = Object.entries(o.colors || {}).filter(([, m]) => m && m.used);
           const files = o.files || [];
+          const qty = isProduct ? (prod.qty || 1) : (d.qty || 1);
+          const detailsHtml = isProduct
+            ? `<div><strong>Product:</strong> ${esc(prod.name || prod.id || '')} (${esc(prod.stl || '')}) · <strong>Size:</strong> ${Number(dims.width || 0).toFixed(1)} × ${Number(dims.depth || 0).toFixed(1)} × ${Number(dims.height || 0).toFixed(1)} mm</div>`
+            : `<div><strong>Design:</strong> ${esc(d.name || '')} (${esc(d.font_label || d.font || '')}, ${esc(d.fontSize || 13.5)} mm) · ${esc(d.shape || '')} (${esc(d.roundness ?? 50)}% round) · Base ${esc(d.baseThick || 2.8)} mm / Raised ${esc(d.raiseHeight || 1.4)} mm · Border: ${d.rimEnabled ? 'Yes' : 'No'} · Hole: ${esc(d.holePos || 'left')}</div>
+               <div><strong>Icon:</strong> ${esc(d.icon || 'none')}${d.icon && d.icon !== 'none' ? ` (${esc(d.iconPos || 'left')}, ${d.iconSize ? `${esc(d.iconSize)} mm` : 'auto height'}${d.iconGap != null ? `, gap ${esc(d.iconGap)} mm` : ''})` : ''} · <strong>Size:</strong> ${Number(dims.width || 0).toFixed(1)} × ${Number(dims.height || 0).toFixed(1)} × ${Number(dims.depth || 0).toFixed(1)} mm</div>`;
           return `
             <article class="step-card" style="gap:10px;">
               <div class="order-item-top">
@@ -121,20 +128,19 @@
                   : ''}
                 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;">
                   <div style="font-size:0.95rem;font-weight:800;word-break:break-word;">${esc(o.folder_name)}</div>
-                  <div class="field-hint">${esc(o.submitted_at || '')} · ${esc(o.order_id || '')}</div>
+                  <div class="field-hint">${esc(isProduct ? '3D Printed Product' : 'Custom Keychain')} · ${esc(o.submitted_at || '')} · ${esc(o.order_id || '')}</div>
                   <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:2px;align-items:center;">
                     <span class="field-hint"><strong>${esc(pricing.currency || 'Tk ')}${Number(pricing.total_price || 0).toFixed(2)}</strong> (est.)</span>
-                    ${nfc.enabled ? `<span class="nfc-pill">NFC Pause Z=${Number(nfc.pause_z).toFixed(2)} mm (Layer ${esc(nfc.pause_layer)})</span>` : ''}
+                    ${!isProduct && nfc.enabled ? `<span class="nfc-pill">NFC Pause Z=${Number(nfc.pause_z).toFixed(2)} mm (Layer ${esc(nfc.pause_layer)})</span>` : ''}
                   </div>
                 </div>
               </div>
 
               <div class="order-meta-grid">
-                <div><strong>Customer:</strong> ${esc(cust.name || '')} · <strong>Phone:</strong> ${esc(cust.phone || '—')} · <strong>Qty:</strong> ${esc(d.qty || 1)}</div>
+                <div><strong>Customer:</strong> ${esc(cust.name || '')} · <strong>Phone:</strong> ${esc(cust.phone || '—')} · <strong>Qty:</strong> ${esc(qty)}</div>
                 ${cust.notes ? `<div><strong>Notes:</strong> ${esc(cust.notes)}</div>` : ''}
-                <div><strong>Design:</strong> ${esc(d.name || '')} (${esc(d.font_label || d.font || '')}, ${esc(d.fontSize || 13.5)} mm) · ${esc(d.shape || '')} (${esc(d.roundness ?? 50)}% round) · Base ${esc(d.baseThick || 2.8)} mm / Raised ${esc(d.raiseHeight || 1.4)} mm · Border: ${d.rimEnabled ? 'Yes' : 'No'} · Hole: ${esc(d.holePos || 'left')}</div>
-                <div><strong>Icon:</strong> ${esc(d.icon || 'none')}${d.icon && d.icon !== 'none' ? ` (${esc(d.iconPos || 'left')}, ${d.iconSize ? `${esc(d.iconSize)} mm` : 'auto height'}${d.iconGap != null ? `, gap ${esc(d.iconGap)} mm` : ''})` : ''} · <strong>Size:</strong> ${Number(dims.width || 0).toFixed(1)} × ${Number(dims.height || 0).toFixed(1)} × ${Number(dims.depth || 0).toFixed(1)} mm</div>
-                ${nfc.enabled && nfc.data_note ? `<div><strong>NFC Note:</strong> ${esc(nfc.data_note)}</div>` : ''}
+                ${detailsHtml}
+                ${!isProduct && nfc.enabled && nfc.data_note ? `<div><strong>NFC Note:</strong> ${esc(nfc.data_note)}</div>` : ''}
               </div>
 
               <div style="font-size:0.78rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px;">

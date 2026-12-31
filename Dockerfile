@@ -9,6 +9,7 @@ WORKDIR /app
 
 COPY server.py ./
 COPY config/pricing.json ./config/pricing.json
+COPY config/products.json ./config/products.json
 COPY public ./public
 
 RUN mkdir -p /app/orders

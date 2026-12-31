@@ -1,4 +1,4 @@
-// Zero-dependency WebGL 3D Viewer for KeyForge
+// Zero-dependency WebGL 3D Viewer for THE 3D SHOP
 // Renders the EXACT STL triangles produced by mesh.js, plus:
 // - Material shading (PLA Matte / PLA Silk / TPU Flex / Resin Gloss)
 // - Grounded build-plate grid
@@ -292,7 +292,7 @@ export class KeychainViewer3D {
         const pts = [...activePointers.values()];
         const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (pinchDist > 1) {
-          this.distance = Math.max(45, Math.min(280, this.distance * (pinchDist / d)));
+          this.distance = Math.max(40, Math.min(480, this.distance * (pinchDist / d)));
           this.render();
         }
         pinchDist = d;
@@ -318,7 +318,7 @@ export class KeychainViewer3D {
 
     this.canvas.addEventListener('wheel', e => {
       e.preventDefault();
-      this.distance = Math.max(45, Math.min(280, this.distance + e.deltaY * 0.14));
+      this.distance = Math.max(40, Math.min(480, this.distance + e.deltaY * 0.16));
       this.render();
     }, { passive: false });
   }
@@ -401,8 +401,40 @@ export class KeychainViewer3D {
     this.render();
   }
 
+  setSingleMesh(positions, colorHex, dims, { refit = true } = {}) {
+    if (!this.supported) return;
+    this._clearBuffers();
+    this.material = 'pla-matte';
+    this.xray = false;
+    this.sliceEnabled = false;
+    this.nfcInfo = null;
+    this.nfcRingCount = 0;
+
+    const w = Number(dims?.width || 40);
+    const d = Number(dims?.depth || 40);
+    const h = Number(dims?.height || 20);
+    this.totalZ = h;
+    this.target = [0, 0, h * 0.45];
+    this.sceneRadius = Math.max(22, Math.hypot(w, d, h) * 0.56);
+
+    this._uploadPart('product', positions, colorHex || '#1e293b', 1.0, false);
+    if (refit) {
+      this.yaw = -0.58;
+      this.pitch = 1.06;
+      this.fitCamera();
+    }
+    this.render();
+  }
+
+  updatePartColor(name, colorHex) {
+    const part = this.buffers.find(b => b.name === name);
+    if (!part) return;
+    part.color = hexToRGBNorm(colorHex);
+    this.render();
+  }
+
   fitCamera() {
-    this.distance = Math.max(82, Math.min(220, this.sceneRadius * 2.55));
+    this.distance = Math.max(62, Math.min(420, this.sceneRadius * 2.65));
   }
 
   setCameraPreset(preset) {
@@ -416,7 +448,7 @@ export class KeychainViewer3D {
   }
 
   zoomBy(delta) {
-    this.distance = Math.max(45, Math.min(280, this.distance + delta));
+    this.distance = Math.max(40, Math.min(480, this.distance + delta));
     this.render();
   }
 
@@ -443,7 +475,7 @@ export class KeychainViewer3D {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const aspect = this.canvas.width / Math.max(1, this.canvas.height);
-    const proj = mat4Perspective(38 * Math.PI / 180, aspect, 1, 800);
+    const proj = mat4Perspective(38 * Math.PI / 180, aspect, 1, 1500);
 
     const sinP = Math.sin(this.pitch), cosP = Math.cos(this.pitch);
     const eye = [
