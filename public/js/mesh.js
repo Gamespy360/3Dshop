@@ -727,7 +727,6 @@ export function computeLayout(state) {
   const nameStr = (state.name || 'NAME').trim() || 'NAME';
   const subStr = (state.line2 || '').trim();
   const hasIcon = state.icon !== 'none' && Boolean(getIconDef(state.icon).src || getIconDef(state.icon).path || getIconDef(state.icon).svg);
-  const iconS = hasIcon ? state.iconSize : 0;
 
   const mainM = measureTextMetrics(ctx, nameStr, state.fontSize * mScale, fontDef);
   const mainW = mainM.w / mScale;
@@ -735,6 +734,13 @@ export function computeLayout(state) {
   const mainAsc = mainM.asc / mScale;
   const mainDesc = mainM.desc / mScale;
   const mainCxOffset = mainM.cxOffset / mScale;
+
+  const iconDef = hasIcon ? getIconDef(state.icon) : null;
+  const iconEntry = (iconDef && iconDef.src) ? iconImageCache.get(iconDef.src) : null;
+  const iconAspect = iconEntry ? iconEntry.aspect : 1;
+  // Lock icon's visible height identically to the measured optical text height
+  const iconH = hasIcon ? mainH : 0;
+  const iconW = hasIcon ? iconH * iconAspect : 0;
 
   const subSize = Math.max(4.4, state.fontSize * 0.36);
   const subFont = { ...fontDef, ls: 0.08, weight: '800' };
@@ -746,25 +752,25 @@ export function computeLayout(state) {
   const lineGap = subStr ? 1.8 : 0;
   const textBlockH = mainH + (subStr ? subM.h / mScale + lineGap : 0);
 
-  const gap = hasIcon ? Math.max(0, Number(state.iconGap ?? 3.0)) : 0;
+  const gap = hasIcon ? +Math.max(1.8, Math.min(3.4, mainH * 0.24)).toFixed(2) : 0;
   let contentW = textBlockW, contentH = textBlockH;
   let iconCx = 0, iconCy = 0, textCx = 0, textCy = 0;
 
   if (hasIcon) {
     if (state.iconPos === 'left') {
-      contentW = iconS + gap + textBlockW;
-      contentH = Math.max(iconS, textBlockH);
-      iconCx = -contentW / 2 + iconS / 2;
-      textCx = -contentW / 2 + iconS + gap + textBlockW / 2;
+      contentW = iconW + gap + textBlockW;
+      contentH = Math.max(iconH, textBlockH);
+      iconCx = -contentW / 2 + iconW / 2;
+      textCx = -contentW / 2 + iconW + gap + textBlockW / 2;
     } else if (state.iconPos === 'right') {
-      contentW = textBlockW + gap + iconS;
-      contentH = Math.max(iconS, textBlockH);
+      contentW = textBlockW + gap + iconW;
+      contentH = Math.max(iconH, textBlockH);
       textCx = -contentW / 2 + textBlockW / 2;
-      iconCx = contentW / 2 - iconS / 2;
+      iconCx = contentW / 2 - iconW / 2;
     } else {
-      contentW = Math.max(iconS, textBlockW);
-      contentH = iconS + 2.0 + textBlockH;
-      iconCy = -contentH / 2 + iconS / 2;
+      contentW = Math.max(iconW, textBlockW);
+      contentH = iconH + 2.0 + textBlockH;
+      iconCy = -contentH / 2 + iconH / 2;
       textCy = contentH / 2 - textBlockH / 2;
     }
   }
@@ -878,7 +884,7 @@ export function computeLayout(state) {
   const subBaselineY = mainBaselineY + mainDesc + lineGap + (subM.asc / mScale);
 
   return {
-    nameStr, subStr, fontDef, hasIcon, iconS, subSize,
+    nameStr, subStr, fontDef, hasIcon, iconW, iconH, iconGap: gap, subSize,
     bodyW, bodyH, totalW, totalH, totalZ, baseThick,
     shiftX, shiftY,
     iconCx: iconCx + shiftX, iconCy: iconCy + shiftY,
@@ -914,14 +920,55 @@ function makeFieldFromCanvas(w, h, drawFn) {
 const iconImageCache = new Map();
 const iconLoadPromises = new Map();
 
-function buildFilledSilhouetteCanvas(img) {
+function cropIconToAlphaBounds(img) {
+  const tw = Math.max(1, img.naturalWidth || img.width || 512);
+  const th = Math.max(1, img.naturalHeight || img.height || 512);
+  const tmp = document.createElement('canvas');
+  tmp.width = tw;
+  tmp.height = th;
+  const tctx = tmp.getContext('2d', { willReadFrequently: true });
+  tctx.drawImage(img, 0, 0, tw, th);
+  const data = tctx.getImageData(0, 0, tw, th).data;
+  let x0 = tw, y0 = th, x1 = -1, y1 = -1;
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      if (data[(y * tw + x) * 4 + 3] > 24) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  if (x1 < x0 || y1 < y0) {
+    return { canvas: tmp, aspect: 1 };
+  }
+  const cw = x1 - x0 + 1;
+  const ch = y1 - y0 + 1;
+  const cropped = document.createElement('canvas');
+  cropped.width = cw;
+  cropped.height = ch;
+  cropped.getContext('2d').drawImage(tmp, x0, y0, cw, ch, 0, 0, cw, ch);
+  return { canvas: cropped, aspect: cw / ch };
+}
+
+function buildFilledSilhouetteCanvas(croppedCanvas) {
   const N = 96;
+  const maxInner = N - 4;
+  const cw = croppedCanvas.width;
+  const ch = croppedCanvas.height;
+  const fitScale = maxInner / Math.max(cw, ch);
+  const innerW = cw * fitScale;
+  const innerH = ch * fitScale;
+  const ox = (N - innerW) / 2;
+  const oy = (N - innerH) / 2;
+
   const c = document.createElement('canvas');
   c.width = N;
   c.height = N;
   const ctx = c.getContext('2d', { willReadFrequently: true });
   ctx.clearRect(0, 0, N, N);
-  ctx.drawImage(img, 2, 2, N - 4, N - 4);
+  ctx.drawImage(croppedCanvas, ox, oy, innerW, innerH);
   const id = ctx.getImageData(0, 0, N, N);
   const px = id.data;
   const solid = new Uint8Array(N * N);
@@ -963,7 +1010,7 @@ function buildFilledSilhouetteCanvas(img) {
   // Save binary solid mask (N x N) for exact Euclidean distance-transform dilation
   const mask = new Uint8Array(N * N);
   for (let i = 0; i < N * N; i++) mask[i] = outside[i] ? 0 : 1;
-  return { canvas: c, mask, size: N, innerSize: N - 4, padRatio: 2 / N };
+  return { canvas: c, mask, size: N, innerW, innerH };
 }
 
 // Exact 1D squared Euclidean distance transform (Felzenszwalb & Huttenlocher)
@@ -1052,7 +1099,7 @@ function getDilatedIconCanvas(iconSrc, filled, rGrid) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  const result = { canvas: c, worldRatio: W / filled.innerSize };
+  const result = { canvas: c, size: W };
   dilatedCache.set(cacheKey, result);
   return result;
 }
@@ -1065,7 +1112,8 @@ export function loadIconImage(iconDef) {
     const img = new Image();
     img.decoding = 'async';
     img.onload = () => {
-      const entry = { img, filled: buildFilledSilhouetteCanvas(img) };
+      const { canvas: croppedCanvas, aspect } = cropIconToAlphaBounds(img);
+      const entry = { img, croppedCanvas, aspect, filled: buildFilledSilhouetteCanvas(croppedCanvas) };
       iconImageCache.set(iconDef.src, entry);
       resolve(entry);
     };
@@ -1080,14 +1128,14 @@ export function preloadIcons(iconsList) {
   return Promise.all((iconsList || []).filter(i => i.src).map(loadIconImage));
 }
 
-function drawIconPath2D(ctx, iconDef, cx, cy, sizePx) {
+function drawIconPath2D(ctx, iconDef, cx, cy, wPx, hPx = wPx) {
   if (iconDef.src) {
     const entry = iconImageCache.get(iconDef.src);
     if (!entry) return;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(entry.img, cx - sizePx / 2, cy - sizePx / 2, sizePx, sizePx);
+    ctx.drawImage(entry.croppedCanvas, cx - wPx / 2, cy - hPx / 2, wPx, hPx);
     ctx.restore();
     return;
   }
@@ -1120,23 +1168,24 @@ function drawIconPath2D(ctx, iconDef, cx, cy, sizePx) {
   ctx.restore();
 }
 
-function strokeIconPath2D(ctx, iconDef, cx, cy, sizePx, strokePx) {
+function strokeIconPath2D(ctx, iconDef, cx, cy, wPx, hPx, strokePx) {
   if (iconDef.src) {
     const entry = iconImageCache.get(iconDef.src);
     if (!entry) return;
     const filled = entry.filled;
     const r = Math.max(0, strokePx * 0.5);
-    // Convert world dilation radius (px on output canvas) into filled-mask grid pixels
-    const rGrid = r * (filled.innerSize / Math.max(1, sizePx));
+    const gridToWorld = hPx / Math.max(1e-6, filled.innerH);
+    const rGrid = r / Math.max(1e-6, gridToWorld);
     const dilated = getDilatedIconCanvas(iconDef.src, filled, rGrid);
-    const drawWorld = sizePx * dilated.worldRatio;
+    const drawSide = dilated.size * gridToWorld;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(dilated.canvas, cx - drawWorld / 2, cy - drawWorld / 2, drawWorld, drawWorld);
+    ctx.drawImage(dilated.canvas, cx - drawSide / 2, cy - drawSide / 2, drawSide, drawSide);
     ctx.restore();
     return;
   }
+  const sizePx = hPx;
   ctx.save();
   ctx.translate(cx - sizePx / 2, cy - sizePx / 2);
   ctx.scale(sizePx / 24, sizePx / 24);
@@ -1244,7 +1293,7 @@ function drawShapeSilhouette(ctx, state, L, scale, insetMM = 0) {
       ctx.fillText(L.subStr, toX(L.subDrawX), toY(L.subBaselineY));
     }
     if (L.hasIcon) {
-      strokeIconPath2D(ctx, getIconDef(state.icon), toX(L.iconCx), toY(L.iconCy), L.iconS * scale, sw);
+      strokeIconPath2D(ctx, getIconDef(state.icon), toX(L.iconCx), toY(L.iconCy), L.iconW * scale, L.iconH * scale, sw);
     }
     const barH = Math.max(4, h * (0.46 + t * 0.14)) * scale;
     const barW = Math.max(4, wp - sw * 0.55);
@@ -1392,7 +1441,7 @@ export function generateKeychainParts(state, options = {}) {
   const rawIconField = L.hasIcon
     ? makeFieldFromCanvas(w, h, ctx => {
         ctx.fillStyle = '#000';
-        drawIconPath2D(ctx, getIconDef(state.icon), (L.iconCx - L.minX) * scale, (L.iconCy - L.minY) * scale, L.iconS * scale);
+        drawIconPath2D(ctx, getIconDef(state.icon), (L.iconCx - L.minX) * scale, (L.iconCy - L.minY) * scale, L.iconW * scale, L.iconH * scale);
       })
     : null;
   const iconGroups = rawIconField

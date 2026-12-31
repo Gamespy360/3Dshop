@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
   <title>KeyForge Admin — Orders</title>
-  <link rel="stylesheet" href="./styles.css?v=20261231f" />
+  <link rel="stylesheet" href="./styles.css?v=20261231g" />
   <style>
     body { padding-bottom: 32px; }
     .admin-wrap { max-width: 780px; margin: 0 auto; padding: 18px 14px; display: flex; flex-direction: column; gap: 14px; }
@@ -133,7 +133,7 @@
                 <div><strong>Customer:</strong> ${esc(cust.name || '')} · <strong>Phone:</strong> ${esc(cust.phone || '—')} · <strong>Qty:</strong> ${esc(d.qty || 1)}</div>
                 ${cust.notes ? `<div><strong>Notes:</strong> ${esc(cust.notes)}</div>` : ''}
                 <div><strong>Design:</strong> ${esc(d.name || '')} (${esc(d.font_label || d.font || '')}, ${esc(d.fontSize || 13.5)} mm) · ${esc(d.shape || '')} (${esc(d.roundness ?? 50)}% round) · Base ${esc(d.baseThick || 2.8)} mm / Raised ${esc(d.raiseHeight || 1.4)} mm · Border: ${d.rimEnabled ? 'Yes' : 'No'} · Hole: ${esc(d.holePos || 'left')}</div>
-                <div><strong>Icon:</strong> ${esc(d.icon || 'none')}${d.icon && d.icon !== 'none' ? ` (${esc(d.iconPos || 'left')}, ${esc(d.iconSize || 12.5)} mm, gap ${esc(d.iconGap ?? 3.0)} mm)` : ''} · <strong>Size:</strong> ${Number(dims.width || 0).toFixed(1)} × ${Number(dims.height || 0).toFixed(1)} × ${Number(dims.depth || 0).toFixed(1)} mm</div>
+                <div><strong>Icon:</strong> ${esc(d.icon || 'none')}${d.icon && d.icon !== 'none' ? ` (${esc(d.iconPos || 'left')}, ${d.iconSize ? `${esc(d.iconSize)} mm` : 'auto height'}${d.iconGap != null ? `, gap ${esc(d.iconGap)} mm` : ''})` : ''} · <strong>Size:</strong> ${Number(dims.width || 0).toFixed(1)} × ${Number(dims.height || 0).toFixed(1)} × ${Number(dims.depth || 0).toFixed(1)} mm</div>
                 ${nfc.enabled && nfc.data_note ? `<div><strong>NFC Note:</strong> ${esc(nfc.data_note)}</div>` : ''}
               </div>
 

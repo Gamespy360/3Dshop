@@ -193,10 +193,6 @@ function syncUI() {
 
   $('textSizeSlider').value = String(state.fontSize);
   $('textSizeVal').textContent = `${Number(state.fontSize).toFixed(1)} mm`;
-  $('iconSizeSlider').value = String(state.iconSize);
-  $('iconSizeVal').textContent = `${Number(state.iconSize).toFixed(1)} mm`;
-  $('iconGapSlider').value = String(state.iconGap);
-  $('iconGapVal').textContent = `${Number(state.iconGap).toFixed(1)} mm`;
 
   document.querySelectorAll('[data-font]').forEach(b => b.classList.toggle('active', b.dataset.font === state.font));
   document.querySelectorAll('[data-icon]').forEach(b => b.classList.toggle('active', b.dataset.icon === state.icon));
@@ -308,8 +304,8 @@ function buildExportPackage(customerInfo) {
         rimEnabled: Boolean(state.rimEnabled),
         icon: state.icon,
         iconPos: state.iconPos,
-        iconSize: state.iconSize,
-        iconGap: state.iconGap,
+        iconSize: +L.iconH.toFixed(2),
+        iconGap: +L.iconGap.toFixed(2),
         shape: state.shape,
         roundness: state.roundness,
         holePos: state.holePos,
@@ -407,16 +403,6 @@ function bindEvents() {
   $('textSizeSlider').addEventListener('input', e => {
     state.fontSize = Number(e.target.value);
     $('textSizeVal').textContent = `${state.fontSize.toFixed(1)} mm`;
-    scheduleRebuild(false);
-  });
-  $('iconSizeSlider').addEventListener('input', e => {
-    state.iconSize = Number(e.target.value);
-    $('iconSizeVal').textContent = `${state.iconSize.toFixed(1)} mm`;
-    scheduleRebuild(false);
-  });
-  $('iconGapSlider').addEventListener('input', e => {
-    state.iconGap = Number(e.target.value);
-    $('iconGapVal').textContent = `${state.iconGap.toFixed(1)} mm`;
     scheduleRebuild(false);
   });
   $('roundnessSlider').addEventListener('input', e => {

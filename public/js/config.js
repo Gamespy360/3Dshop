@@ -92,8 +92,6 @@ export const DEFAULT_STATE = {
   backText: '',
   icon: 'star',
   iconPos: 'left',
-  iconSize: 12.5,
-  iconGap: 3.0,
   shape: 'contour',
   roundness: 50,
   holePos: 'left',

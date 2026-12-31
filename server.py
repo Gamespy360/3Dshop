@@ -114,7 +114,7 @@ def format_order_txt(order: dict[str, Any], folder_name: str) -> str:
         f"Base Height  : {design.get('baseThick', 2.8)} mm",
         f"Raised Height: {design.get('raiseHeight', 1.4)} mm (text, icon & border)",
         f"Outer Border : {'Yes' if design.get('rimEnabled') else 'No'}",
-        f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 12.5)} mm, gap {design.get('iconGap', 3.0)} mm)" if design.get('icon', 'none') != 'none' else ""),
+        f"Icon         : {design.get('icon', 'none')}" + (f" ({design.get('iconPos', 'left')}, {design.get('iconSize', 'auto')} mm height, gap {design.get('iconGap', 'auto')} mm)" if design.get('icon', 'none') != 'none' else ""),
         f"Shape        : {design.get('shape', 'contour')} ({design.get('roundness', 50)}% round)",
         f"Keyring Hole : {design.get('holePos', 'left')}",
         f"Dimensions   : {dims.get('width', 0):.1f} x {dims.get('height', 0):.1f} x {dims.get('depth', 0):.1f} mm",
