@@ -92,7 +92,6 @@ export const FALLBACK_PRODUCTS = [
     price: 200.00,
     price_note: 'for 5 pcs',
     badge: '5 pcs pack',
-    highlight: true,
     model: 'Bookmarks/Cat+Bookmark.3mf',
     model_url: '/products/Bookmarks/Cat%2BBookmark.3mf',
     thumbnail_url: './thumbnails/cat-bookmark.png',
