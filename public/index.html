@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Damion&family=Fredoka:wght@700&family=Grand+Hotel&family=Lobster&family=Luckiest+Guy&family=Montserrat:wght@800&family=Pacifico&family=Titan+One&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=20261231" />
+  <link rel="stylesheet" href="./styles.css?v=20261231c" />
 </head>
 <body>
   <header class="topbar">
@@ -22,11 +22,6 @@
         </div>
         <span class="brand-title">KeyForge</span>
       </div>
-
-      <button id="ordersBtn" type="button" class="icon-btn">
-        <span>Orders</span>
-        <span id="ordersCount" class="badge-count" style="display:none;">0</span>
-      </button>
     </div>
   </header>
 
@@ -190,7 +185,7 @@
           </label>
 
           <div class="nfc-callout">
-            <span id="nfcPauseLine"><strong>Pause print at Z = 2.40 mm</strong> (Layer 12)</span>
+            <span id="nfcPauseLine"><strong>NFC pocket enabled</strong> inside the keychain</span>
             <button id="peekNfcBtn" type="button" class="link-btn">Peek inside →</button>
           </div>
         </div>
@@ -228,16 +223,14 @@
           <div class="summary-box">
             <div class="summary-row"><span class="lbl">Colors</span><span class="val" id="sumColors">—</span></div>
             <div class="summary-row"><span class="lbl">NFC Slot</span><span class="val" id="sumNfc">No</span></div>
-            <div class="summary-row"><span class="lbl">Folder</span><span class="val mono-sm" id="folderPreview">orders/Customer_2026-12-27/</span></div>
             <div class="price-total-line">
               <span class="lbl-strong">Estimated Total <span class="field-hint" id="sumUnit"></span></span>
               <span class="price-big" id="sumTotal">Tk 0.00</span>
             </div>
-            <div class="price-note">Placeholder price — edit in <code>config/pricing.json</code></div>
+            <div class="price-note">Final price confirmed when we contact you.</div>
           </div>
 
           <button id="submitOrderBtn" type="submit" class="btn-primary">Submit Order Request</button>
-          <button id="downloadZipBtn" type="button" class="btn-secondary">Download Folder (.ZIP)</button>
         </form>
       </section>
     </div>
@@ -258,30 +251,18 @@
   <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="modal-sheet">
       <div class="modal-head">
-        <h3 id="confirmTitle">Order Request Saved</h3>
+        <h3 id="confirmTitle">Order Request Received!</h3>
         <button id="closeConfirmBtn" type="button" class="close-btn">Close</button>
       </div>
       <div class="modal-body" id="confirmBody"></div>
       <div class="modal-foot">
-        <button id="confirmZipBtn" type="button" class="btn-secondary" style="flex:1;">Download .ZIP</button>
-        <button id="confirmOrdersBtn" type="button" class="btn-primary" style="flex:1;">View Orders</button>
+        <button id="confirmDoneBtn" type="button" class="btn-primary" style="flex:1;">Done</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Orders Drawer -->
-  <div id="ordersModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ordersTitle">
-    <div class="modal-sheet">
-      <div class="modal-head">
-        <h3 id="ordersTitle">Saved Orders</h3>
-        <button id="closeOrdersBtn" type="button" class="close-btn">Close</button>
-      </div>
-      <div class="modal-body" id="ordersList"></div>
     </div>
   </div>
 
   <div id="toastRoot" aria-live="polite"></div>
 
-  <script type="module" src="./js/app.js?v=20261231b"></script>
+  <script type="module" src="./js/app.js?v=20261231c"></script>
 </body>
 </html>

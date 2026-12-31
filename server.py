@@ -285,6 +285,8 @@ class KeyForgeHandler(SimpleHTTPRequestHandler):
 
         if path == "/":
             self.path = "/index.html"
+        elif path in ("/admin", "/admin/"):
+            self.path = "/admin.html"
         try:
             super().do_GET()
         except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):

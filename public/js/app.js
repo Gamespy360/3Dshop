@@ -10,7 +10,6 @@ import {
   getFontDef
 } from './config.js';
 import {
-  buildZipBlob,
   bytesToBase64,
   computeLayout,
   generateKeychainParts,
@@ -23,8 +22,6 @@ let pricingCfg = structuredClone(FALLBACK_PRICING);
 let serverOnline = false;
 let latestGenerated = null;
 let rebuildTimer = null;
-let lastConfirmedOrder = null;
-let adminPassword = sessionStorage.getItem('kf-admin-pw') || '';
 
 const $ = id => document.getElementById(id);
 const viewer = new KeychainViewer3D($('viewerCanvas'));
@@ -86,33 +83,12 @@ async function connectServer() {
       serverOnline = true;
       renderQtyOptions();
       updateReadouts();
-      refreshOrdersCount();
       return;
     }
   } catch { /* offline fallback */ }
   serverOnline = false;
   renderQtyOptions();
   updateReadouts();
-}
-
-async function refreshOrdersCount() {
-  if (!serverOnline || !adminPassword) {
-    $('ordersCount').style.display = 'none';
-    return;
-  }
-  try {
-    const res = await fetch('/api/orders', {
-      cache: 'no-store',
-      headers: { 'X-Admin-Password': adminPassword }
-    });
-    if (!res.ok) {
-      $('ordersCount').style.display = 'none';
-      return;
-    }
-    const data = await res.json();
-    $('ordersCount').textContent = String((data.orders || []).length);
-    $('ordersCount').style.display = 'inline-flex';
-  } catch { /* ignore */ }
 }
 
 function renderQtyOptions() {
@@ -286,8 +262,8 @@ function updateReadouts(gen = latestGenerated) {
   $('borderPriceHint').textContent = pricingCfg.border_addon > 0 ? `raised rim · +${p.currency}${Number(pricingCfg.border_addon).toFixed(2)}` : 'raised rim · free';
 
   if (L.nfcEnabled) {
-    $('nfcPauseLine').innerHTML = `<strong>Pause print at Z = ${L.nfcSpec.pauseZ.toFixed(2)} mm</strong> (Layer ${L.nfcSpec.pauseLayer})`;
-    $('nfcSub').textContent = `${L.nfcSpec.presetLabel} pocket inside base.stl`;
+    $('nfcPauseLine').innerHTML = `<strong>NFC slot included</strong> (${escapeHtml(L.nfcSpec.presetLabel)})`;
+    $('nfcSub').textContent = 'Hidden pocket sealed inside';
   } else {
     $('nfcSub').textContent = 'Hidden pocket sealed mid-print';
   }
@@ -299,8 +275,7 @@ function updateReadouts(gen = latestGenerated) {
   if (state.icon !== 'none') colorParts.push(`<span class="color-dot-inline" style="background:${state.iconColor}"></span>${findFilamentName(state.iconColor)}`);
   if (state.rimEnabled) colorParts.push(`<span class="color-dot-inline" style="background:${state.rimColor}"></span>${findFilamentName(state.rimColor)}`);
   $('sumColors').innerHTML = colorParts.join(' · ');
-  $('sumNfc').textContent = L.nfcEnabled ? `Yes (pause Z=${L.nfcSpec.pauseZ.toFixed(2)} mm)` : 'No';
-  $('folderPreview').textContent = `orders/${sanitizeFolderName($('custName').value)}_${todayStr()}/`;
+  $('sumNfc').textContent = L.nfcEnabled ? `Yes (${L.nfcSpec.presetLabel})` : 'No';
   $('sumUnit').textContent = state.qty > 1 ? `(${p.currency}${p.unitPrice.toFixed(2)} ea)` : '';
   $('sumTotal').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
   $('bbPrice').textContent = `${p.currency}${p.totalPrice.toFixed(2)}`;
@@ -361,57 +336,6 @@ function buildExportPackage(customerInfo) {
   };
 }
 
-function formatClientOrderTxt(pkg) {
-  const { customer, design, dimensions_mm: d, colors, pricing } = pkg.payload;
-  const nfc = design.nfc;
-  return [
-    '====================================================',
-    '  KEYFORGE — CUSTOM KEYCHAIN ORDER SHEET',
-    '====================================================',
-    `Folder       : ${pkg.folderName}`,
-    `Customer     : ${customer.name} (${customer.phone || '—'})`,
-    `Quantity     : ${design.qty}`,
-    `Est. Price   : ${pricing.currency}${pricing.total_price.toFixed(2)} (placeholder)`,
-    `Notes        : ${customer.notes || '—'}`,
-    `Design       : ${design.name} (${design.font_label || design.font}, ${design.fontSize} mm) | Icon: ${design.icon} | Shape: ${design.shape} (${design.roundness ?? 50}% round) | Base: ${design.baseThick} mm | Border: ${design.rimEnabled ? 'Yes' : 'No'} | Raised Height: ${design.raiseHeight} mm | Hole: ${design.holePos}`,
-    `Size         : ${d.width.toFixed(1)} x ${d.height.toFixed(1)} x ${d.depth.toFixed(1)} mm`,
-    '',
-    '--- COLORS ---',
-    ...Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `  * ${k.padEnd(6)} -> ${m.name} (${m.hex}) [${m.file}]`),
-    '',
-    '--- NFC TAG SLOT ---',
-    nfc.enabled
-      ? `  ENABLED (${nfc.preset_label}) — PAUSE AT Z = ${nfc.pause_z.toFixed(2)} mm (Layer ${nfc.pause_layer}) | Note: ${nfc.data_note || '—'}`
-      : '  None',
-    '===================================================='
-  ].join('\n');
-}
-
-function triggerDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-}
-
-function downloadPackageZip(pkg) {
-  const enc = new TextEncoder();
-  const entries = Object.entries(pkg.stlBytes).map(([fname, data]) => ({ name: `${pkg.folderName}/${fname}`, data }));
-  entries.push({ name: `${pkg.folderName}/order_details.txt`, data: enc.encode(formatClientOrderTxt(pkg)) });
-  entries.push({ name: `${pkg.folderName}/order_details.json`, data: enc.encode(JSON.stringify(pkg.payload, null, 2)) });
-  if (pkg.previewPng && pkg.previewPng.startsWith('data:image/png;base64,')) {
-    const raw = atob(pkg.previewPng.split(',', 2)[1]);
-    const arr = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
-    entries.push({ name: `${pkg.folderName}/preview.png`, data: arr });
-  }
-  triggerDownload(buildZipBlob(entries), `${pkg.folderName}.zip`);
-}
-
 async function handleOrderSubmit(e) {
   e.preventDefault();
   const name = $('custName').value.trim();
@@ -420,33 +344,25 @@ async function handleOrderSubmit(e) {
 
   const btn = $('submitOrderBtn');
   btn.disabled = true;
-  btn.textContent = 'Saving STLs…';
+  btn.textContent = 'Sending order…';
 
   try {
     await new Promise(r => setTimeout(r, 20));
     const pkg = buildExportPackage({ name, phone, notes: $('custNotes').value.trim() });
-    lastConfirmedOrder = pkg;
 
-    if (serverOnline) {
-      const stlsB64 = {};
-      for (const [f, bytes] of Object.entries(pkg.stlBytes)) stlsB64[f] = bytesToBase64(bytes);
-      const res = await fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...pkg.payload, stls: stlsB64, preview_png: pkg.previewPng })
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not save order.');
-      lastConfirmedOrder.serverResult = data;
-      showConfirmation(pkg, data);
-      refreshOrdersCount();
-    } else {
-      downloadPackageZip(pkg);
-      showConfirmation(pkg, null);
-    }
+    const stlsB64 = {};
+    for (const [f, bytes] of Object.entries(pkg.stlBytes)) stlsB64[f] = bytesToBase64(bytes);
+    const res = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...pkg.payload, stls: stlsB64, preview_png: pkg.previewPng })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Could not submit order.');
+    showConfirmation(pkg, data);
   } catch (err) {
     console.error(err);
-    toast(err.message || 'Could not save order.', true);
+    toast(err.message || 'Could not connect to server. Please try again.', true);
   } finally {
     btn.disabled = false;
     btn.textContent = 'Submit Order Request';
@@ -454,115 +370,26 @@ async function handleOrderSubmit(e) {
 }
 
 function showConfirmation(pkg, serverData) {
-  const nfc = pkg.payload.design.nfc;
-  const files = serverData ? serverData.saved_files : Object.keys(pkg.stlBytes).concat(['order_details.txt', 'order_details.json']);
+  const { customer, design, colors, pricing } = pkg.payload;
+  const nfc = design.nfc;
   $('confirmBody').innerHTML = `
     <div class="ok-banner">
-      ${serverData ? `Saved folder: <strong>${escapeHtml(serverData.folder_name)}</strong>` : `Downloaded <strong>${escapeHtml(pkg.folderName)}.zip</strong>`}
+      Thank you, <strong>${escapeHtml(customer.name)}</strong>! Your order request has been received.
     </div>
     <div class="summary-box">
-      <div class="summary-row"><span class="lbl">Customer</span><span class="val">${escapeHtml(pkg.payload.customer.name)} · ${escapeHtml(pkg.payload.customer.phone)}</span></div>
-      <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(pkg.payload.colors).filter(([, m]) => m.used).map(([k, m]) => `${k}: ${m.name}`).join(', ')}</span></div>
-      ${nfc.enabled ? `<div class="summary-row"><span class="lbl" style="color:var(--nfc);font-weight:700;">NFC Pause</span><span class="val" style="color:var(--nfc);">Z = ${nfc.pause_z.toFixed(2)} mm (Layer ${nfc.pause_layer})</span></div>` : ''}
-    </div>
-    <div class="file-chip-list">
-      ${files.map(f => `<span class="file-chip">${escapeHtml(f)}</span>`).join('')}
+      <div class="summary-row"><span class="lbl">Order ID</span><span class="val mono-sm">${escapeHtml(serverData.order_id || 'Received')}</span></div>
+      <div class="summary-row"><span class="lbl">Name / Phone</span><span class="val">${escapeHtml(customer.name)} · ${escapeHtml(customer.phone)}</span></div>
+      <div class="summary-row"><span class="lbl">Design</span><span class="val">${escapeHtml(design.name)} (${escapeHtml(design.font_label || design.font)}) · Qty ${design.qty}</span></div>
+      <div class="summary-row"><span class="lbl">Colors</span><span class="val">${Object.entries(colors).filter(([, m]) => m.used).map(([k, m]) => `${k}: ${m.name}`).join(', ')}</span></div>
+      ${nfc.enabled ? `<div class="summary-row"><span class="lbl">NFC Slot</span><span class="val">Yes (${escapeHtml(nfc.preset_label)})</span></div>` : ''}
+      <div class="price-total-line">
+        <span class="lbl-strong">Estimated Total</span>
+        <span class="price-big">${escapeHtml(pricing.currency)}${Number(pricing.total_price).toFixed(2)}</span>
+      </div>
+      <div class="price-note">We will contact you on ${escapeHtml(customer.phone)} to confirm!</div>
     </div>
   `;
   $('confirmModal').classList.remove('hidden');
-}
-
-function renderOrdersLogin(box, errorMsg = '') {
-  box.innerHTML = `
-    <form id="adminLoginForm" style="display:flex;flex-direction:column;gap:10px;">
-      <div class="field-hint">Enter the owner password (from <code>config/admin.json</code>) to view saved customer orders.</div>
-      <input id="adminPwInput" class="text-input" type="password" required placeholder="Owner password" autocomplete="current-password" />
-      ${errorMsg ? `<div style="color:var(--err);font-size:0.78rem;font-weight:700;">${escapeHtml(errorMsg)}</div>` : ''}
-      <button type="submit" class="btn-primary">Unlock Orders</button>
-    </form>
-  `;
-  $('adminLoginForm').addEventListener('submit', e => {
-    e.preventDefault();
-    adminPassword = $('adminPwInput').value.trim();
-    if (!adminPassword) return;
-    sessionStorage.setItem('kf-admin-pw', adminPassword);
-    openOrdersModal();
-  });
-}
-
-async function openOrdersModal() {
-  $('ordersModal').classList.remove('hidden');
-  const box = $('ordersList');
-  if (!serverOnline) {
-    box.innerHTML = `<div class="field-hint" style="text-align:center;padding:24px;">Start <code>start_server.bat</code> to save and browse order folders.</div>`;
-    return;
-  }
-  if (!adminPassword) {
-    renderOrdersLogin(box);
-    return;
-  }
-  box.innerHTML = `<div class="field-hint" style="text-align:center;padding:18px;">Loading…</div>`;
-  try {
-    const res = await fetch('/api/orders', {
-      cache: 'no-store',
-      headers: { 'X-Admin-Password': adminPassword }
-    });
-    if (res.status === 401) {
-      adminPassword = '';
-      sessionStorage.removeItem('kf-admin-pw');
-      $('ordersCount').style.display = 'none';
-      renderOrdersLogin(box, 'Wrong password. Check config/admin.json on your PC.');
-      return;
-    }
-    const data = await res.json();
-    const orders = data.orders || [];
-    $('ordersCount').textContent = String(orders.length);
-    $('ordersCount').style.display = 'inline-flex';
-    const q = encodeURIComponent(adminPassword);
-    const lockBar = `<div style="display:flex;justify-content:flex-end;"><button id="lockOrdersBtn" type="button" class="close-btn">Lock Orders</button></div>`;
-    if (!orders.length) {
-      box.innerHTML = `${lockBar}<div class="field-hint" style="text-align:center;padding:24px;">No orders yet.</div>`;
-      $('lockOrdersBtn').addEventListener('click', () => {
-        adminPassword = '';
-        sessionStorage.removeItem('kf-admin-pw');
-        $('ordersCount').style.display = 'none';
-        renderOrdersLogin(box);
-      });
-      return;
-    }
-    box.innerHTML = lockBar + orders.map(o => {
-      const cust = o.customer || {};
-      const nfc = (o.design || {}).nfc || {};
-      const colors = Object.entries(o.colors || {}).filter(([, m]) => m && m.used);
-      return `
-        <div class="order-item-card">
-          <div class="order-item-top">
-            ${o.has_preview ? `<img class="order-thumb" src="/api/orders/${encodeURIComponent(o.folder_name)}/preview.png?key=${q}" alt="" />` : ''}
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:0.86rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(o.folder_name)}</div>
-              <div class="field-hint">${escapeHtml(cust.name || '')} · ${escapeHtml(cust.phone || '')} · Qty ${(o.design || {}).qty || 1}</div>
-              ${nfc.enabled ? `<span class="nfc-pill" style="margin-top:4px;">NFC Z=${Number(nfc.pause_z).toFixed(2)}mm</span>` : ''}
-            </div>
-          </div>
-          <div style="font-size:0.75rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:8px;">
-            ${colors.map(([k, m]) => `<span><span class="color-dot-inline" style="background:${escapeHtml(m.hex)}"></span>${escapeHtml(k)}: ${escapeHtml(m.name)}</span>`).join('')}
-          </div>
-          <div class="file-chip-list">
-            <a class="file-chip" href="/api/orders/${encodeURIComponent(o.folder_name)}/zip?key=${q}"><strong>.ZIP</strong></a>
-            <a class="file-chip" href="/api/orders/${encodeURIComponent(o.folder_name)}/order_details.txt?key=${q}" download>order_details.txt</a>
-            <a class="file-chip" href="/api/orders/${encodeURIComponent(o.folder_name)}/base.stl?key=${q}" download>base.stl</a>
-          </div>
-        </div>`;
-    }).join('');
-    $('lockOrdersBtn').addEventListener('click', () => {
-      adminPassword = '';
-      sessionStorage.removeItem('kf-admin-pw');
-      $('ordersCount').style.display = 'none';
-      renderOrdersLogin(box);
-    });
-  } catch (err) {
-    box.innerHTML = `<div class="field-hint" style="color:var(--err);padding:16px;">${escapeHtml(err.message)}</div>`;
-  }
 }
 
 function bindEvents() {
@@ -635,28 +462,15 @@ function bindEvents() {
   $('custName').addEventListener('input', () => updateReadouts());
   $('qtySelect').addEventListener('change', e => { state.qty = +e.target.value; updateReadouts(); });
   $('orderForm').addEventListener('submit', handleOrderSubmit);
-  $('downloadZipBtn').addEventListener('click', () => {
-    const pkg = buildExportPackage({ name: $('custName').value.trim() || 'Customer', phone: $('custPhone').value.trim(), notes: $('custNotes').value.trim() });
-    downloadPackageZip(pkg);
-    toast(`Downloaded ${pkg.folderName}.zip`);
-  });
 
   $('jumpOrderBtn').addEventListener('click', () => $('step-4').scrollIntoView({ behavior: 'smooth' }));
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(entries => $('bottomBar').classList.toggle('hidden-bar', entries[0].isIntersecting), { threshold: 0.15 }).observe($('step-4'));
   }
 
-  $('ordersBtn').addEventListener('click', openOrdersModal);
-  $('closeOrdersBtn').addEventListener('click', () => $('ordersModal').classList.add('hidden'));
-  $('ordersModal').addEventListener('click', e => { if (e.target === $('ordersModal')) $('ordersModal').classList.add('hidden'); });
-
   $('closeConfirmBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));
+  $('confirmDoneBtn').addEventListener('click', () => $('confirmModal').classList.add('hidden'));
   $('confirmModal').addEventListener('click', e => { if (e.target === $('confirmModal')) $('confirmModal').classList.add('hidden'); });
-  $('confirmZipBtn').addEventListener('click', () => {
-    if (!lastConfirmedOrder) return;
-    downloadPackageZip(lastConfirmedOrder);
-  });
-  $('confirmOrdersBtn').addEventListener('click', () => { $('confirmModal').classList.add('hidden'); openOrdersModal(); });
 
   window.addEventListener('resize', () => viewer.resize());
 }
